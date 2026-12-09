@@ -93,6 +93,8 @@ class StaffController extends Controller
 
     public function searchArchives(Request $request)
     {
+        User::purgeExpiredStaff();
+
         $search = $request->input('search', '');
 
         $query = User::with(['role', 'information'])
@@ -114,13 +116,14 @@ class StaffController extends Controller
 
         foreach ($archived as $member) {
             $fullName = $member->information->last_name.', '.$member->information->first_name.' '.($member->information->middle_name ? $member->information->middle_name[0].'.' : '').' '.$member->information->suffix;
-            $remaining = max(0, 30 - intdiv($member->updated_at->diffInMilliseconds(now()), 86400000));
+            $remaining = $member->archive_remaining_days;
+            $remainingColor = $remaining <= 10 ? 'text-red-600' : 'text-gray-900';
 
             $html .= '<tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">';
             $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.e($member->staff_ref_num).'</td>';
             $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.e($fullName).'</td>';
             $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.$member->updated_at->format('m/d/Y').'</td>';
-            $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.$remaining.' days</td>';
+            $html .= '<td class="whitespace-nowrap px-4 py-3 '.$remainingColor.'">'.$remaining.' days</td>';
             $html .= '<td class="px-4 py-3"><div class="flex items-center">';
             $html .= '<button type="button" data-modal-open="unarchive-confirmation-modal" data-id="'.$member->user_id.'" data-ref="'.e($member->staff_ref_num).'" data-name="'.e($fullName).'" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-green-600 hover:bg-green-700 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Unarchive Staff"><i class="ti ti-archive-off text-xs text-white"></i></button>';
             $html .= '</div></td>';
@@ -136,6 +139,8 @@ class StaffController extends Controller
 
     public function recycleBin()
     {
+        User::purgeExpiredStaff();
+
         $archived = User::with(['role', 'information'])
             ->where('status', 'Soft Delete')
             ->orderBy('updated_at', 'desc')
@@ -159,9 +164,9 @@ class StaffController extends Controller
                     'first' => ['required', 'string', 'max:100'],
                     'middle' => ['nullable', 'string', 'max:100'],
                     'suffix' => ['nullable', 'string', 'max:20'],
-                    'birthdate' => ['required', 'date'],
+                    'birthdate' => ['required', 'date', 'before_or_equal:'.today()->subYearsNoOverflow(18)->toDateString()],
                     'gender' => ['required', 'string', 'in:Male,Female,Other'],
-                    'contact' => ['required', 'string', 'max:20'],
+                    'contact' => ['required', 'string', 'regex:/\A[0-9]{11}\z/'],
                     'barangay' => ['required', 'string', 'max:255'],
                     'city' => ['required', 'string', 'max:255'],
                     'province' => ['required', 'string', 'max:255'],
@@ -171,9 +176,12 @@ class StaffController extends Controller
                     'last.required' => 'Last name is required.',
                     'first.required' => 'First name is required.',
                     'birthdate.required' => 'Birthdate is required.',
+                    'birthdate.before_or_equal' => 'Staff must be at least 18 years old.',
                     'gender.required' => 'Gender is required.',
                     'gender.in' => 'Invalid gender.',
                     'contact.required' => 'Contact number is required.',
+                    'contact.string' => 'Contact number must contain exactly 11 digits.',
+                    'contact.regex' => 'Contact number must contain exactly 11 digits.',
                     'barangay.required' => 'Barangay is required.',
 
                 ]);
@@ -239,9 +247,9 @@ class StaffController extends Controller
                 'first' => ['required', 'string', 'max:100'],
                 'middle' => ['nullable', 'string', 'max:100'],
                 'suffix' => ['nullable', 'string', 'max:20'],
-                'birthdate' => ['required', 'date'],
+                'birthdate' => ['required', 'date', 'before_or_equal:'.today()->subYearsNoOverflow(18)->toDateString()],
                 'gender' => ['required', 'string', 'in:Male,Female,Other'],
-                'contact' => ['required', 'string', 'max:20'],
+                'contact' => ['required', 'string', 'regex:/\A[0-9]{11}\z/'],
                 'barangay' => ['required', 'string', 'max:255'],
                 'city' => ['required', 'string', 'max:255'],
                 'province' => ['required', 'string', 'max:255'],
@@ -266,9 +274,12 @@ class StaffController extends Controller
                 'last.required' => 'Last name is required.',
                 'first.required' => 'First name is required.',
                 'birthdate.required' => 'Birthdate is required.',
+                'birthdate.before_or_equal' => 'Staff must be at least 18 years old.',
                 'gender.required' => 'Gender is required.',
                 'gender.in' => 'Invalid gender.',
                 'contact.required' => 'Contact number is required.',
+                'contact.string' => 'Contact number must contain exactly 11 digits.',
+                'contact.regex' => 'Contact number must contain exactly 11 digits.',
                 'barangay.required' => 'Barangay is required.',
                 'role_id.required' => 'Position is required.',
                 'role_id.in' => 'Invalid position.',
@@ -423,11 +434,27 @@ class StaffController extends Controller
 
     public function unarchive(Request $request)
     {
+        User::purgeExpiredStaff();
+
         try {
 
             $request->validate([
                 'user_id' => ['required', 'integer', 'exists:users,user_id'],
             ]);
+
+            $user = DB::transaction(function () use ($request) {
+                $user = User::whereKey($request->input('user_id'))->lockForUpdate()->first();
+
+                if (! $user || $user->status !== 'Soft Delete' || $user->archive_remaining_days === 0) {
+                    throw ValidationException::withMessages([
+                        'user_id' => 'This staff account is no longer available for restoration.',
+                    ]);
+                }
+
+                $user->update(['status' => 'Active']);
+
+                return $user;
+            });
 
         } catch (ValidationException $e) {
 
@@ -438,9 +465,7 @@ class StaffController extends Controller
             ], 422);
         }
 
-        $user = User::findOrFail($request->input('user_id'));
-        $oldStatus = $user->status;
-        $user->update(['status' => 'Active']);
+        $oldStatus = 'Soft Delete';
 
         $this->logTransaction(
             'Staff Status Updated',

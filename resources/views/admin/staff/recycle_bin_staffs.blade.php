@@ -82,6 +82,7 @@
                 <x-slot:body>
 
                     @forelse ($archived as $member)
+                    @php($remaining = $member->archive_remaining_days)
                     <tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">
                         <td class="whitespace-nowrap px-4 py-3 text-gray-900">
                             {{ $member->staff_ref_num }}
@@ -92,8 +93,8 @@
                         <td class="whitespace-nowrap px-4 py-3 text-gray-900">
                             {{ $member->updated_at->format('m/d/Y') }}
                         </td>
-                        <td class="whitespace-nowrap px-4 py-3 text-gray-900">
-                            {{ max(0, 30 - intdiv($member->updated_at->diffInMilliseconds(now()), 86400000)) }} days
+                        <td class="whitespace-nowrap px-4 py-3 {{ $remaining <= 10 ? 'text-red-600' : 'text-gray-900' }}">
+                            {{ $remaining }} days
                         </td>
                         
                         <td class="px-4 py-3">

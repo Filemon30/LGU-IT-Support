@@ -16,6 +16,8 @@ use App\Models\UserAccount;
 use App\Models\UserInformation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class StaffControllerTest extends TestCase
@@ -275,5 +277,244 @@ class StaffControllerTest extends TestCase
             return $tickets->isEmpty();
         });
         $response->assertSee('No tickets are assigned to this staff member.');
+    }
+
+    #[DataProvider('staffBirthdates')]
+    public function test_information_step_enforces_the_minimum_staff_age(?string $birthdate, bool $allowed): void
+    {
+        $this->travelTo(today()->setDate(2026, 12, 9)->setTime(12, 0));
+        $this->actingAsAdmin();
+
+        $response = $this->postJson(route('admin.staff.validateStep'), [
+            ...$this->newStaffData($birthdate),
+            'step' => 'info',
+        ]);
+
+        if ($allowed) {
+            $response->assertOk()->assertJsonPath('success', true);
+        } else {
+            $response->assertUnprocessable()
+                ->assertJsonPath('success', false)
+                ->assertJsonValidationErrors('birthdate');
+        }
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('user_accounts', 1);
+        $this->assertDatabaseCount('user_informations', 1);
+    }
+
+    #[DataProvider('staffBirthdates')]
+    public function test_staff_creation_enforces_the_minimum_age(?string $birthdate, bool $allowed): void
+    {
+        $this->travelTo(today()->setDate(2026, 12, 9)->setTime(12, 0));
+        $this->actingAsAdmin();
+
+        $response = $this->postJson(route('admin.staff.store'), $this->newStaffData($birthdate));
+
+        if ($allowed) {
+            $response->assertOk()->assertJsonPath('success', true);
+
+            $staff = User::findOrFail($response->json('staff.user_id'));
+            $this->assertSame($birthdate, $staff->information->birth_date->toDateString());
+            $this->assertSame('newstaff@biringancity.gov.ph', $staff->account->email);
+        } else {
+            $response->assertUnprocessable()
+                ->assertJsonPath('success', false)
+                ->assertJsonValidationErrors('birthdate');
+            $this->assertDatabaseMissing('user_accounts', ['email' => 'newstaff@biringancity.gov.ph']);
+            $this->assertDatabaseCount('admin_transactions', 0);
+            $this->assertDatabaseCount('notifications', 0);
+        }
+
+        $expectedCount = $allowed ? 2 : 1;
+        $this->assertDatabaseCount('users', $expectedCount);
+        $this->assertDatabaseCount('user_accounts', $expectedCount);
+        $this->assertDatabaseCount('user_informations', $expectedCount);
+    }
+
+    public static function staffBirthdates(): array
+    {
+        return [
+            'eighteenth birthday today' => ['2008-12-09', true],
+            'older than eighteen' => ['1990-06-15', true],
+            'eighteenth birthday tomorrow' => ['2008-12-10', false],
+            'seventeen years old' => ['2009-12-09', false],
+            'born today' => ['2026-12-09', false],
+            'future birthdate' => ['2027-01-01', false],
+            'invalid birthdate' => ['not-a-date', false],
+            'missing birthdate' => [null, false],
+        ];
+    }
+
+    public function test_underage_staff_receive_a_clear_validation_message(): void
+    {
+        $this->travelTo(today()->setDate(2026, 12, 9)->setTime(12, 0));
+        $this->actingAsAdmin();
+
+        $this->postJson(route('admin.staff.validateStep'), [
+            ...$this->newStaffData('2008-12-10'),
+            'step' => 'info',
+        ])->assertJsonPath('errors.birthdate.0', 'Staff must be at least 18 years old.');
+
+        $this->from(route('admin.staff'))->post(route('admin.staff.store'), $this->newStaffData('2008-12-10'))
+            ->assertRedirect(route('admin.staff'))
+            ->assertSessionHasErrors(['birthdate' => 'Staff must be at least 18 years old.']);
+
+        $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_new_staff_birthdate_picker_limits_dates_to_eighteen_years_ago(): void
+    {
+        $this->travelTo(today()->setDate(2026, 12, 9)->setTime(12, 0));
+        $this->actingAsAdmin();
+
+        $response = $this->get(route('admin.staff'))->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $inputs = (new \DOMXPath($document))->query('//input[@name="birthdate" and @type="date"]');
+
+        $this->assertSame(1, $inputs->length);
+        $this->assertSame('2008-12-09', $inputs->item(0)->getAttribute('max'));
+    }
+
+    public function test_guests_and_non_admins_cannot_add_staff(): void
+    {
+        $data = $this->newStaffData('1990-06-15');
+
+        foreach (['admin.staff.validateStep', 'admin.staff.store'] as $route) {
+            $this->postJson(route($route), [...$data, 'step' => 'info'])->assertUnauthorized();
+        }
+
+        $this->session(['logged_in' => true, 'role' => 'staff', 'user_id' => 1]);
+
+        foreach (['admin.staff.validateStep', 'admin.staff.store'] as $route) {
+            $this->postJson(route($route), [...$data, 'step' => 'info'])->assertRedirect(route('dashboard'));
+        }
+
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_new_staff_form_offers_optional_suffix_choices(): void
+    {
+        $this->actingAsAdmin();
+
+        $response = $this->get(route('admin.staff'))->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $options = (new \DOMXPath($document))->query(
+            '//details[input[@name="suffix"]]//button[@data-dropdown-option]'
+        );
+        $values = [];
+
+        foreach ($options as $option) {
+            $values[] = $option->getAttribute('data-value');
+        }
+
+        $this->assertSame(['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'], $values);
+    }
+
+    #[DataProvider('staffSuffixes')]
+    public function test_new_staff_can_be_saved_with_an_optional_suffix(?string $suffix): void
+    {
+        $this->actingAsAdmin();
+        $data = [...$this->newStaffData('1990-06-15'), 'suffix' => $suffix];
+
+        $this->postJson(route('admin.staff.validateStep'), [...$data, 'step' => 'info'])
+            ->assertOk()->assertJsonPath('success', true);
+
+        $response = $this->postJson(route('admin.staff.store'), $data)
+            ->assertOk()->assertJsonPath('success', true);
+
+        $staff = User::findOrFail($response->json('staff.user_id'));
+        $this->assertSame($suffix, $staff->information->suffix);
+    }
+
+    public static function staffSuffixes(): array
+    {
+        return array_map(fn ($suffix) => [$suffix], [null, 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V']);
+    }
+
+    #[DataProvider('invalidStaffContacts')]
+    public function test_staff_contact_requires_exactly_eleven_digits_in_both_steps(mixed $contact): void
+    {
+        $this->actingAsAdmin();
+        $data = [...$this->newStaffData('1990-06-15'), 'contact' => $contact];
+
+        foreach (['admin.staff.validateStep', 'admin.staff.store'] as $route) {
+            $this->postJson(route($route), [...$data, 'step' => 'info'])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('contact')
+                ->assertJsonPath('success', false);
+        }
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('user_accounts', 1);
+        $this->assertDatabaseCount('user_informations', 1);
+    }
+
+    public static function invalidStaffContacts(): array
+    {
+        return [
+            'too short' => ['0912345678'],
+            'too long' => ['091234567890'],
+            'letters' => ['0912345678a'],
+            'spaces' => ['09123 45678'],
+            'punctuation' => ['09123-45678'],
+            'international prefix' => ['+639123456789'],
+            'numeric JSON value' => [91234567890],
+            'missing' => [null],
+        ];
+    }
+
+    public function test_staff_contact_is_saved_as_text_with_its_leading_zero(): void
+    {
+        $this->actingAsAdmin();
+        $response = $this->postJson(route('admin.staff.store'), $this->newStaffData('1990-06-15'))
+            ->assertOk()->assertJsonPath('staff.contact_number', '09123456789');
+
+        $staff = User::findOrFail($response->json('staff.user_id'));
+        $this->assertSame('09123456789', $staff->information->getRawOriginal('contact_number'));
+        $this->assertContains(
+            Schema::getColumnType('user_informations', 'contact_number'),
+            ['varchar', 'string']
+        );
+    }
+
+    public function test_new_staff_contact_input_limits_length_without_becoming_numeric_storage(): void
+    {
+        $this->actingAsAdmin();
+        $response = $this->get(route('admin.staff'))->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $inputs = (new \DOMXPath($document))->query('//div[@id="info-staff-modal"]//input[@name="contact"]');
+
+        $this->assertSame(1, $inputs->length);
+        $this->assertSame('text', $inputs->item(0)->getAttribute('type'));
+        $this->assertSame('numeric', $inputs->item(0)->getAttribute('inputmode'));
+        $this->assertSame('11', $inputs->item(0)->getAttribute('minlength'));
+        $this->assertSame('11', $inputs->item(0)->getAttribute('maxlength'));
+        $this->assertSame('[0-9]{11}', $inputs->item(0)->getAttribute('pattern'));
+    }
+
+    private function newStaffData(?string $birthdate): array
+    {
+        $role = Role::firstOrCreate(['role_name' => 'Staff']);
+
+        return [
+            'last' => 'Dela Cruz',
+            'first' => 'Juan',
+            'middle' => null,
+            'suffix' => null,
+            'birthdate' => $birthdate,
+            'gender' => 'Male',
+            'contact' => '09123456789',
+            'barangay' => 'Amihan',
+            'city' => 'Biringan City',
+            'province' => 'Encantadia',
+            'role_id' => $role->role_id,
+            'email' => 'newstaff@biringancity.gov.ph',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ];
     }
 }

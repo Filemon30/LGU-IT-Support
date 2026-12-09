@@ -234,6 +234,8 @@
                     name="birthdate"
                     placeholder="mm/dd/yyyy"
                     label="Birthdate"
+                    sublabel="(18+)"
+                    :max="today()->subYearsNoOverflow(18)->toDateString()"
                 />
 
                 {{-- Suffix --}}
@@ -243,6 +245,7 @@
                     size="md"
                     label="Suffix"
                     sublabel="( Optional )"
+                    :options="['Jr.' => 'Jr.', 'Sr.' => 'Sr.', 'II' => 'II', 'III' => 'III', 'IV' => 'IV', 'V' => 'V']"
                 />
     
                 {{-- Gender --}}
@@ -260,6 +263,12 @@
                     type="text"
                     placeholder="09876543210"
                     label="Contact No."
+                    inputmode="numeric"
+                    autocomplete="tel"
+                    minlength="11"
+                    maxlength="11"
+                    pattern="[0-9]{11}"
+                    title="Enter exactly 11 digits."
                 />
             </div>
 
