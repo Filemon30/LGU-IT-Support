@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Role;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserAccount;
 use App\Models\UserInformation;
@@ -23,7 +24,18 @@ class StaffController extends Controller
         $user = User::with(['role', 'information', 'account'])
             ->findOrFail($request->input('id'));
 
-        return view('admin.staff.staff_information', compact('user'));
+        $tickets = Ticket::with([
+            'requester.barangay',
+            'requester.division.office',
+            'issue.category',
+            'priority',
+        ])
+            ->where('assigned_to', $user->user_id)
+            ->where('ticket_status', '!=', 'Soft Delete')
+            ->latest('created_at')
+            ->get();
+
+        return view('admin.staff.staff_information', compact('user', 'tickets'));
     }
 
     public function search(Request $request)

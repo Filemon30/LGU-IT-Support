@@ -168,8 +168,9 @@
                 label="REQUEST TICKET REASSIGNMENT"
                 :fill="false"
             >
+                <div id="reassignment-request-table">
                 <x-table
-                    :columns="['Ticket No.', 'Assigned Staff', 'Relative Time']"
+                    :columns="['Ticket No.', 'Assigned Staff', 'Reason', 'Relative Time']"
                     maxHeight="484px"
                     minWidth="350px"
                 >
@@ -178,6 +179,7 @@
                             <tr id="reassign-row-{{ $req['ticket_ref_num'] }}">
                                 <td class="px-4 py-3 text-gray-900">{{ $req['ticket_ref_num'] }}</td>
                                 <td class="px-4 py-3 text-gray-900">{{ $req['assignee_name'] }}</td>
+                                <td class="px-4 py-3 text-gray-900 break-words">{{ $req['reason'] }}</td>
                                 <td class="px-4 py-3 text-gray-400">{{ $req['created_at']->diffForHumans() }}</td>
                             </tr>
                         @empty
@@ -187,17 +189,49 @@
                         @endforelse
                     </x-slot:body>
                 </x-table>
+                </div>
             </x-card>
         </div>
     </div>
 
     @assets
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
-    @endassets
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js" data-chartjs defer></script>
+        <script>
+            (function () {
+                window.__chartReadyCallbacks = [];
+                window.__chartReady = false;
 
-    <script type="application/json" id="chart-data">
-        @json($chartData)
-    </script>
+                window.whenChartReady = function (callback) {
+                    if (window.__chartReady && typeof window.Chart !== 'undefined') {
+                        callback();
+                        return;
+                    }
+
+                    window.__chartReadyCallbacks.push(callback);
+                };
+
+                var chartScript = document.currentScript
+                    ? document.currentScript.previousElementSibling
+                    : null;
+
+                function flushChartReady() {
+                    window.__chartReady = true;
+
+                    var callbacks = window.__chartReadyCallbacks.splice(0);
+
+                    callbacks.forEach(function (callback) {
+                        callback();
+                    });
+                }
+
+                if (typeof window.Chart !== 'undefined') {
+                    flushChartReady();
+                } else if (chartScript) {
+                    chartScript.addEventListener('load', flushChartReady);
+                }
+            })();
+        </script>
+    @endassets
 
     <script>
         function incrementEl(id) {
@@ -261,47 +295,6 @@
             return '<span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color:rgba(' + s.bg + ',0.10);color:' + s.c + ';border-color:rgba(' + s.bg + ',0.30)"><i class="' + s.ic + ' text-[0.7rem]"></i><span class="text-[0.7rem]">' + name + '</span></span>';
         }
 
-        // ─── Category Line Chart ───────────────────────────
-        (function () {
-            var chartEl = document.getElementById('categoryLineChart');
-            var chartPayload = document.getElementById('chart-data');
-            if (!chartEl || !chartPayload) return;
-            chartPayload = JSON.parse(chartPayload.textContent);
-            var categoryChart = null;
-
-            function drawCategoryChart() {
-                if (typeof Chart === 'undefined' || !chartPayload) return;
-                if (categoryChart) categoryChart.destroy();
-
-                categoryChart = new Chart(chartEl.getContext('2d'), {
-                    type: 'line',
-                    data: {
-                        labels: chartPayload.labels,
-                        datasets: [
-                            { label: 'Hardware', data: chartPayload.hardware, borderColor: '#3b82f6', backgroundColor: 'transparent', tension: 0.35, borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: '#3b82f6', pointBorderColor: '#ffffff', pointBorderWidth: 2 },
-                            { label: 'Software', data: chartPayload.software, borderColor: '#eab308', backgroundColor: 'transparent', tension: 0.35, borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: '#eab308', pointBorderColor: '#ffffff', pointBorderWidth: 2 },
-                            { label: 'Network', data: chartPayload.network, borderColor: '#a855f7', backgroundColor: 'transparent', tension: 0.35, borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: '#a855f7', pointBorderColor: '#ffffff', pointBorderWidth: 2 },
-                        ],
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        interaction: { mode: 'index', intersect: false },
-                        plugins: {
-                            legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 6, boxHeight: 6, padding: 16 } },
-                            tooltip: { callbacks: { title: (items) => items[0].label + ' ' + chartPayload.year }, boxPadding: 3 },
-                        },
-                        scales: {
-                            x: { grid: { display: false } },
-                            y: { beginAtZero: true, ticks: { precision: 0 } },
-                        },
-                    },
-                });
-            }
-
-            drawCategoryChart();
-        })();
-
         // ─── Reverb Real-time Listeners ────────────────────
         (function () {
             function bindEcho() {
@@ -335,17 +328,6 @@
                             decrementEl('stat-unassigned');
                         }
 
-                        var reassignTable = document.getElementById('reassign-row-{{ $reassignmentRequests->first()["ticket_ref_num"] ?? "none" }}')?.closest('tbody');
-                        if (reassignTable) {
-                            var emptyRow = reassignTable.querySelector('td[colspan]');
-                            if (emptyRow) emptyRow.closest('tr').remove();
-                            var tr = document.createElement('tr');
-                            tr.id = 'reassign-row-' + e.ticket_ref_num;
-                            tr.innerHTML = '<td class="px-4 py-3 text-gray-900">' + e.ticket_ref_num + '</td><td class="px-4 py-3 text-gray-900">' + e.assigned_name + '</td><td class="px-4 py-3 text-gray-400">just now</td>';
-                            reassignTable.insertBefore(tr, reassignTable.firstChild);
-                            var rows = reassignTable.querySelectorAll('tr');
-                            if (rows.length > 11) reassignTable.removeChild(rows[rows.length - 1]);
-                        }
                     })
                     .listen('.ticket-soft-deleted', (e) => {
                         decrementEl('stat-total');

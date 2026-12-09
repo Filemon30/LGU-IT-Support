@@ -18,6 +18,7 @@ use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Models\UserAccount;
 use App\Models\UserInformation;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -251,14 +252,18 @@ class RelationshipTest extends TestCase
         $this->assertCount(2, $category->issues);
     }
 
-    public function test_barangay_has_many_requesters(): void
+    public function test_barangay_requester_relationship_matches_unique_organization_schema(): void
     {
         $barangay = Barangay::factory()->create();
 
-        Requester::factory()->barangay()->create(['barangay_id' => $barangay->barangay_id]);
+        $requester = Requester::factory()->barangay()->create(['barangay_id' => $barangay->barangay_id]);
+
+        $this->assertCount(1, $barangay->requesters);
+        $this->assertTrue($barangay->requesters->first()->is($requester));
+
+        $this->expectException(UniqueConstraintViolationException::class);
         Requester::factory()->barangay()->create(['barangay_id' => $barangay->barangay_id]);
 
-        $this->assertCount(2, $barangay->requesters);
     }
 
     public function test_office_has_many_divisions(): void

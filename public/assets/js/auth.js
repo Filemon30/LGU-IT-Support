@@ -49,6 +49,52 @@ document.addEventListener('DOMContentLoaded', function () {
     initFloatingLabels();
     setTimeout(initFloatingLabels, 200);
     setTimeout(initFloatingLabels, 500);
+
+    ['email', 'password'].forEach(function (name) {
+        var input = document.getElementById(name);
+        var error = document.getElementById(name === 'email' ? 'username-error' : 'password-error');
+        if (!input || !error) return;
+
+        input.addEventListener('input', function () {
+            input.classList.remove('is-invalid');
+            input.setAttribute('aria-invalid', 'false');
+            error.classList.remove('visible');
+            error.querySelector('span').textContent = '';
+
+            var emailError = document.querySelector('#username-error span');
+            if (emailError && emailError.textContent.trim() === 'Invalid email or password.') {
+                emailError.textContent = '';
+                document.getElementById('username-error').classList.remove('visible');
+                document.getElementById('email').classList.remove('is-invalid');
+                document.getElementById('email').setAttribute('aria-invalid', 'false');
+            }
+        });
+    });
+
+    var password = document.getElementById('password');
+    var toggle = document.getElementById('password-toggle');
+    if (password && toggle) {
+        function updateToggle() {
+            toggle.hidden = password.value.length === 0;
+            if (toggle.hidden) {
+                password.type = 'password';
+                toggle.setAttribute('aria-label', 'Show password');
+                toggle.setAttribute('aria-pressed', 'false');
+                toggle.querySelector('i').className = 'ti ti-eye text-base';
+            }
+        }
+
+        password.addEventListener('input', updateToggle);
+        password.addEventListener('change', updateToggle);
+        toggle.addEventListener('click', function () {
+            var showing = password.type === 'password';
+            password.type = showing ? 'text' : 'password';
+            toggle.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+            toggle.setAttribute('aria-pressed', String(showing));
+            toggle.querySelector('i').className = showing ? 'ti ti-eye-off text-base' : 'ti ti-eye text-base';
+        });
+        updateToggle();
+    }
 });
 
 

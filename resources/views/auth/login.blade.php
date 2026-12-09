@@ -69,11 +69,11 @@
                 ========================== --}}
                 <div class="signin-logo">
 
-                    <img
+                    <!-- <img
                         src="{{ asset('assets/images/biringan.png') }}"
                         alt="Biringan"
-                    >
-
+                    > -->
+                    <i class="ti ti-shield-lock text-2xl"></i>
                 </div>
 
 
@@ -105,7 +105,7 @@
                     <div class="signin-field">
 
                         <label
-                            for="username"
+                            for="email"
                             class="signin-label"
                         >
                             Email
@@ -123,22 +123,22 @@
                                 type="text"
                                 id="email"
                                 name="email"
-                                class="signin-input"
+                                class="signin-input {{ $errors->has('email') ? 'is-invalid' : '' }}"
                                 placeholder="juandelacruz@biringancity.gov.ph"
                                 autocomplete="email"
-                                :value="old('email')"
-                                class="{{ $errors->has('email') ? 'input-error' : '' }}"
-                                :error="$errors->has('email') ? $errors->first('email') : null"
+                                value="{{ old('email') }}"
+                                aria-invalid="{{ $errors->has('email') ? 'true' : 'false' }}"
+                                aria-describedby="username-error"
                                 required
                             >
 
                         </div>
 
-                        <div id="username-error" class="signin-error">
+                        <div id="username-error" class="signin-error {{ $errors->has('email') ? 'visible' : '' }}" role="alert">
 
                             <i class="ti ti-alert-circle"></i>
 
-                            <span></span>
+                            <span>{{ $errors->first('email') }}</span>
 
                         </div>
 
@@ -168,20 +168,25 @@
                                 type="password"
                                 id="password"
                                 name="password"
-                                class="signin-input {{ $errors->has('password') ? 'input-error' : '' }}"
+                                class="signin-input !pr-12 {{ $errors->has('password') ? 'is-invalid' : '' }}"
                                 placeholder="Enter your password"
                                 autocomplete="current-password"
                                 required
-                                :error="$errors->has('password') ? $errors->first('password') : null"
+                                aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}"
+                                aria-describedby="password-error"
                             >
+
+                            <button type="button" id="password-toggle" class="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-gray-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#071f45]" aria-label="Show password" aria-controls="password" aria-pressed="false" hidden>
+                                <i class="ti ti-eye text-base" aria-hidden="true"></i>
+                            </button>
 
                         </div>
 
-                        <div id="password-error" class="signin-error">
+                        <div id="password-error" class="signin-error {{ $errors->has('password') ? 'visible' : '' }}" role="alert">
 
                             <i class="ti ti-alert-circle"></i>
 
-                            <span></span>
+                            <span>{{ $errors->first('password') }}</span>
 
                         </div>
 

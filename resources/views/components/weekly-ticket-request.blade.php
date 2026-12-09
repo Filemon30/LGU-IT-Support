@@ -113,26 +113,70 @@ new class extends Component
         |--------------------------------------------------------------------------
         */
 
-        $hwId = Category::where(
+        $categoryIds = Category::whereIn(
             'category_name',
-            'Hardware'
-        )->value('category_id');
+            ['Hardware', 'Software', 'Network']
+        )->pluck('category_id', 'category_name');
 
-        $swId = Category::where(
-            'category_name',
-            'Software'
-        )->value('category_id');
+        $hwId = $categoryIds['Hardware'] ?? null;
+        $swId = $categoryIds['Software'] ?? null;
+        $netId = $categoryIds['Network'] ?? null;
 
-        $netId = Category::where(
-            'category_name',
-            'Network'
-        )->value('category_id');
-
-        $knownIds = array_filter([
+        $knownIds = array_values(array_filter([
             $hwId,
             $swId,
             $netId,
-        ]);
+        ]));
+
+        /*
+        |--------------------------------------------------------------------------
+        | Fetch the whole week in a single grouped query
+        |--------------------------------------------------------------------------
+        */
+
+        $dailyCounts = [];
+
+        if ($knownIds) {
+            $rows = Ticket::query()
+                ->join('issues', 'tickets.issue_id', '=', 'issues.issue_id')
+                ->join('categories', 'issues.category_id', '=', 'categories.category_id')
+                ->whereBetween('tickets.created_at', [
+                    $start->copy()->startOfDay(),
+                    $start->copy()->addDays(6)->endOfDay(),
+                ])
+                ->selectRaw('DATE(tickets.created_at) as ticket_date, categories.category_id as category_id, COUNT(*) as total')
+                ->groupByRaw('DATE(tickets.created_at), categories.category_id')
+                ->get();
+
+            foreach ($rows as $row) {
+                $date = $row->ticket_date;
+                $categoryId = (int) $row->category_id;
+                $total = (int) $row->total;
+
+                if ($hwId && $categoryId === (int) $hwId) {
+                    $dailyCounts[$date]['hardware'] = ($dailyCounts[$date]['hardware'] ?? 0) + $total;
+                } elseif ($swId && $categoryId === (int) $swId) {
+                    $dailyCounts[$date]['software'] = ($dailyCounts[$date]['software'] ?? 0) + $total;
+                } elseif ($netId && $categoryId === (int) $netId) {
+                    $dailyCounts[$date]['network'] = ($dailyCounts[$date]['network'] ?? 0) + $total;
+                } elseif (! in_array($categoryId, $knownIds, true)) {
+                    $dailyCounts[$date]['others'] = ($dailyCounts[$date]['others'] ?? 0) + $total;
+                }
+            }
+        } else {
+            $rows = Ticket::query()
+                ->whereBetween('created_at', [
+                    $start->copy()->startOfDay(),
+                    $start->copy()->addDays(6)->endOfDay(),
+                ])
+                ->selectRaw('DATE(created_at) as ticket_date, COUNT(*) as total')
+                ->groupByRaw('DATE(created_at)')
+                ->get();
+
+            foreach ($rows as $row) {
+                $dailyCounts[$row->ticket_date]['others'] = (int) $row->total;
+            }
+        }
 
         /*
         |--------------------------------------------------------------------------
@@ -154,9 +198,6 @@ new class extends Component
         for ($i = 0; $i < 7; $i++) {
 
             $day = $start->copy()->addDays($i);
-
-            $dayStart = $day->copy()->startOfDay();
-            $dayEnd = $day->copy()->endOfDay();
 
             /*
             |--------------------------------------------------------------------------
@@ -193,96 +234,12 @@ new class extends Component
                 continue;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Hardware
-            |--------------------------------------------------------------------------
-            */
+            $date = $day->toDateString();
 
-            $hardware[] = $hwId
-                ? Ticket::whereHas(
-                    'issue.category',
-                    fn ($query) =>
-                        $query->where(
-                            'category_id',
-                            $hwId
-                        )
-                )
-                    ->whereBetween(
-                        'created_at',
-                        [$dayStart, $dayEnd]
-                    )
-                    ->count()
-                : 0;
-
-            /*
-            |--------------------------------------------------------------------------
-            | Software
-            |--------------------------------------------------------------------------
-            */
-
-            $software[] = $swId
-                ? Ticket::whereHas(
-                    'issue.category',
-                    fn ($query) =>
-                        $query->where(
-                            'category_id',
-                            $swId
-                        )
-                )
-                    ->whereBetween(
-                        'created_at',
-                        [$dayStart, $dayEnd]
-                    )
-                    ->count()
-                : 0;
-
-            /*
-            |--------------------------------------------------------------------------
-            | Network
-            |--------------------------------------------------------------------------
-            */
-
-            $network[] = $netId
-                ? Ticket::whereHas(
-                    'issue.category',
-                    fn ($query) =>
-                        $query->where(
-                            'category_id',
-                            $netId
-                        )
-                )
-                    ->whereBetween(
-                        'created_at',
-                        [$dayStart, $dayEnd]
-                    )
-                    ->count()
-                : 0;
-
-            /*
-            |--------------------------------------------------------------------------
-            | Others
-            |--------------------------------------------------------------------------
-            */
-
-            $others[] = $knownIds
-                ? Ticket::whereHas(
-                    'issue.category',
-                    fn ($query) =>
-                        $query->whereNotIn(
-                            'category_id',
-                            $knownIds
-                        )
-                )
-                    ->whereBetween(
-                        'created_at',
-                        [$dayStart, $dayEnd]
-                    )
-                    ->count()
-                : Ticket::whereBetween(
-                    'created_at',
-                    [$dayStart, $dayEnd]
-                )->count();
+            $hardware[] = $dailyCounts[$date]['hardware'] ?? 0;
+            $software[] = $dailyCounts[$date]['software'] ?? 0;
+            $network[] = $dailyCounts[$date]['network'] ?? 0;
+            $others[] = $dailyCounts[$date]['others'] ?? 0;
         }
 
         return [
@@ -304,10 +261,6 @@ new class extends Component
 ?>
 
 <div class="h-full">
-
-    @assets
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
-    @endassets
 
     <div class="flex h-full flex-col gap-4 rounded-lg bg-white p-4 shadow-sm">
 
@@ -401,6 +354,7 @@ new class extends Component
             );
 
             let chart = null;
+            let chartReadyPending = false;
 
 
             /*
@@ -447,11 +401,20 @@ new class extends Component
 
                 const payload = chartPayload();
 
-                if (
-                    typeof Chart === 'undefined' ||
-                    !payload ||
-                    !canvas
-                ) {
+                if (!payload || !canvas) {
+                    return;
+                }
+
+                if (typeof Chart === 'undefined') {
+                    if (!chartReadyPending && typeof window.whenChartReady === 'function') {
+                        chartReadyPending = true;
+
+                        window.whenChartReady(() => {
+                            chartReadyPending = false;
+                            drawChart();
+                        });
+                    }
+
                     return;
                 }
 

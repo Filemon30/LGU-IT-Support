@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Events\TicketAssigned;
+use App\Events\TicketCancelled;
 use App\Events\TicketSoftDeleted;
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
+use App\Models\TicketAssignment;
 use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Traits\LogsTransactions;
 use App\Traits\SendsNotifications;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class TicketController extends Controller
 {
@@ -18,7 +22,7 @@ class TicketController extends Controller
 
     public function index()
     {
-        $tickets = Ticket::with(['requester.barangay', 'requester.division', 'issue.category', 'priority', 'assignee.information'])
+        $tickets = Ticket::with(['requester.barangay', 'requester.division.office', 'issue.category', 'priority', 'assignee.information'])
             ->where('ticket_status', '!=', 'Soft Delete')
             ->orderBy('created_at', 'asc')
             ->get();
@@ -40,30 +44,61 @@ class TicketController extends Controller
             'assigned_to' => 'required|integer|exists:users,user_id',
         ]);
 
-        $ticket = Ticket::findOrFail($request->ticket_id);
-        $ticket->update([
-            'assigned_to' => $request->assigned_to,
-            'ticket_status' => 'Confirmed',
-        ]);
+        [$ticket, $assignee, $changed] = DB::transaction(function () use ($request) {
+            $ticket = Ticket::lockForUpdate()->findOrFail($request->ticket_id);
+            if (in_array($ticket->ticket_status, ['Resolved', 'Cancelled', 'Soft Delete'], true)) {
+                throw ValidationException::withMessages(['ticket_id' => 'Closed tickets cannot be assigned.']);
+            }
+            $assignee = User::with('information')->where('status', 'Active')
+                ->whereHas('role', fn ($query) => $query->where('role_name', 'Staff'))
+                ->lockForUpdate()->find($request->assigned_to);
+            if (! $assignee) {
+                throw ValidationException::withMessages(['assigned_to' => 'Choose an active staff member.']);
+            }
+            if ((int) $ticket->assigned_to === (int) $assignee->user_id && $ticket->ticket_status !== 'Request Reassignment') {
+                return [$ticket, $assignee, false];
+            }
+            $old = $ticket->only(['assigned_to', 'ticket_status']);
+            TicketAssignment::create([
+                'ticket_id' => $ticket->ticket_id, 'assigned_to' => $assignee->user_id,
+                'assigned_by' => session('user_id'),
+                'assignment_type' => $ticket->assigned_to === null ? 'Initial Assignment' : 'Reassignment',
+            ]);
+            $ticket->update(['assigned_to' => $assignee->user_id, 'ticket_status' => 'Confirmed', 'resolved_at' => null, 'cancelled_at' => null]);
+            TicketStatusHistory::create([
+                'ticket_id' => $ticket->ticket_id, 'old_status' => $old['ticket_status'],
+                'new_status' => 'Confirmed', 'changed_by' => session('user_id'), 'remarks' => 'Assigned to '.$assignee->staff_ref_num,
+            ]);
+            $this->logTransaction('Re-assigned Ticket', 'Ticket', $ticket->ticket_id,
+                'Assigned ticket '.$ticket->ticket_ref_num.' to '.$assignee->information->first_name.' '.$assignee->information->last_name,
+                $old, $ticket->only(['assigned_to', 'ticket_status']));
 
-        $assignee = User::with('information')->find($request->assigned_to);
+            return [$ticket, $assignee, true];
+        });
+        if (! $changed) {
+            return response()->json(['success' => true, 'message' => 'Ticket is already assigned to this staff member.']);
+        }
         $assignedName = $assignee->information->first_name.' '.$assignee->information->last_name;
 
-        event(new TicketAssigned(
-            $ticket->ticket_id,
-            $ticket->ticket_ref_num,
-            $assignedName,
-            'Confirmed'
-        ));
-
-        $this->logTransaction(
-            'Re-assigned Ticket',
-            'Ticket',
-            $ticket->ticket_id,
-            'Assigned ticket '.$ticket->ticket_ref_num.' to '.$assignedName
-        );
+        try {
+            event(new TicketAssigned(
+                $ticket->ticket_id,
+                $ticket->ticket_ref_num,
+                $assignedName,
+                'Confirmed'
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
 
         $this->notifyAllAdmins('Ticket Assigned', 'Ticket '.$ticket->ticket_ref_num.' assigned to '.$assignedName, session('user_id'), route('admin.tickets.index', ['search' => $ticket->ticket_ref_num]));
+
+        $this->notifyUser(
+            $assignee->user_id,
+            'Ticket Assigned',
+            'Ticket '.$ticket->ticket_ref_num.' has been assigned to you.',
+            route('dashboard')
+        );
 
         return response()->json([
             'success' => true,
@@ -78,39 +113,32 @@ class TicketController extends Controller
             'cancellation_reason' => 'required|string|max:500',
         ]);
 
-        $ticket = Ticket::findOrFail($request->ticket_id);
-        $oldStatus = $ticket->ticket_status;
+        [$ticket, $oldStatus] = DB::transaction(function () use ($request) {
+            $ticket = Ticket::lockForUpdate()->findOrFail($request->ticket_id);
+            $oldStatus = $ticket->ticket_status;
+            if (in_array($oldStatus, ['Resolved', 'Cancelled', 'Soft Delete'], true)) {
+                throw ValidationException::withMessages(['ticket_id' => 'Closed tickets cannot be cancelled.']);
+            }
+            $ticket->update(['ticket_status' => 'Cancelled', 'cancelled_at' => now()]);
+            TicketStatusHistory::create([
+                'ticket_id' => $ticket->ticket_id, 'old_status' => $oldStatus, 'new_status' => 'Cancelled',
+                'changed_by' => session('user_id'), 'remarks' => $request->cancellation_reason,
+            ]);
+            $this->logTransaction('Ticket Updated', 'Ticket', $ticket->ticket_id, 'Cancelled ticket '.$ticket->ticket_ref_num,
+                ['ticket_status' => $oldStatus], ['ticket_status' => 'Cancelled']);
 
-        $ticket->update([
-            'ticket_status' => 'Cancelled',
-            'cancelled_at' => now(),
-        ]);
-
-        TicketStatusHistory::create([
-            'ticket_id' => $ticket->ticket_id,
-            'old_status' => $oldStatus,
-            'new_status' => 'Cancelled',
-            'changed_by' => session('user_id'),
-            'remarks' => $request->cancellation_reason,
-        ]);
-
-        $this->logTransaction(
-            'Ticket Updated',
-            'Ticket',
-            $ticket->ticket_id,
-            'Cancelled ticket '.$ticket->ticket_ref_num,
-            ['ticket_status' => $oldStatus],
-            ['ticket_status' => 'Cancelled']
-        );
+            return [$ticket, $oldStatus];
+        });
 
         $this->notifyAllAdmins('Ticket Cancelled', 'Ticket '.$ticket->ticket_ref_num.' cancelled', session('user_id'), route('admin.tickets.index', ['search' => $ticket->ticket_ref_num]));
 
-        broadcast(new \App\Events\TicketCancelled(
-            $ticket->ticket_id,
-            $ticket->ticket_ref_num,
-            $oldStatus,
-            $ticket->issue->category->category_name ?? ''
-        ));
+        try {
+            event(new TicketCancelled(
+                $ticket->ticket_id, $ticket->ticket_ref_num, $oldStatus, $ticket->issue->category->category_name ?? ''
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
 
         return response()->json([
             'success' => true,
@@ -121,54 +149,35 @@ class TicketController extends Controller
     public function softDelete(Request $request)
     {
         $request->validate([
-            'ticket_ids' => 'required|array',
+            'ticket_ids' => 'required|array|min:1',
             'ticket_ids.*' => 'integer|exists:tickets,ticket_id',
         ]);
 
-        $ticketIds = $request->ticket_ids;
+        $ticketIds = array_unique($request->ticket_ids);
 
-        $tickets = Ticket::with('issue.category')
-            ->whereIn('ticket_id', $ticketIds)
-            ->get();
+        $tickets = DB::transaction(function () use ($ticketIds) {
+            $tickets = Ticket::with('issue.category')->whereIn('ticket_id', $ticketIds)->lockForUpdate()->get();
+            if ($tickets->contains(fn ($ticket) => ! in_array($ticket->ticket_status, ['Resolved', 'Cancelled'], true))) {
+                throw ValidationException::withMessages(['ticket_ids' => 'Only resolved or cancelled tickets can be deleted.']);
+            }
+            foreach ($tickets as $ticket) {
+                TicketStatusHistory::create([
+                    'ticket_id' => $ticket->ticket_id, 'old_status' => $ticket->ticket_status,
+                    'new_status' => 'Soft Delete', 'changed_by' => session('user_id'), 'remarks' => 'Ticket soft deleted by admin.',
+                ]);
+                $this->logTransaction('Ticket Updated', 'Ticket', $ticket->ticket_id, 'Deleted ticket '.$ticket->ticket_ref_num,
+                    ['ticket_status' => $ticket->ticket_status], ['ticket_status' => 'Soft Delete']);
+            }
+            Ticket::whereIn('ticket_id', $ticketIds)->update(['ticket_status' => 'Soft Delete']);
 
-        $nonDeletable = $tickets->filter(fn ($t) => ! in_array($t->ticket_status, ['Resolved', 'Cancelled']));
-        if ($nonDeletable->isNotEmpty()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Cannot delete tickets with Pending, Confirmed, or On Progress status.',
-            ], 422);
-        }
-
-        $oldStatuses = $tickets->pluck('ticket_status', 'ticket_id');
-
-        Ticket::whereIn('ticket_id', $ticketIds)->update([
-            'ticket_status' => 'Soft Delete',
-        ]);
-
+            return $tickets;
+        });
         foreach ($tickets as $ticket) {
-            TicketStatusHistory::create([
-                'ticket_id' => $ticket->ticket_id,
-                'old_status' => $oldStatuses[$ticket->ticket_id] ?? 'Pending',
-                'new_status' => 'Soft Delete',
-                'changed_by' => session('user_id'),
-                'remarks' => 'Ticket soft deleted by admin.',
-            ]);
-
-            event(new TicketSoftDeleted(
-                $ticket->ticket_id,
-                $ticket->ticket_ref_num,
-                $oldStatuses[$ticket->ticket_id] ?? 'Pending',
-                $ticket->issue->category->category_name ?? ''
-            ));
-
-            $this->logTransaction(
-                'Ticket Updated',
-                'Ticket',
-                $ticket->ticket_id,
-                'Deleted ticket '.$ticket->ticket_ref_num,
-                ['ticket_status' => $oldStatuses[$ticket->ticket_id] ?? 'Pending'],
-                ['ticket_status' => 'Soft Delete']
-            );
+            try {
+                event(new TicketSoftDeleted($ticket->ticket_id, $ticket->ticket_ref_num, $ticket->ticket_status, $ticket->issue->category->category_name ?? ''));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         }
 
         $this->notifyAllAdmins('Tickets Deleted', count($ticketIds).' ticket(s) deleted by admin', session('user_id'), route('admin.tickets.index'));

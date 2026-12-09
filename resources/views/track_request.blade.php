@@ -99,8 +99,12 @@
                     <p id="result-date" class="text-sm font-semibold">-</p>
                 </div>
                 <div>
-                    <p class="text-xs text-gray-500 mb-1">Requester Type</p>
+                    <p id="result-requester-type-label" class="text-xs text-gray-500 mb-1">Requester Type</p>
                     <p id="result-requester-type" class="text-sm font-semibold">-</p>
+                </div>
+                <div id="result-division-row" class="hidden">
+                    <p class="text-xs text-gray-500 mb-1">Division</p>
+                    <p id="result-division" class="text-sm font-semibold">-</p>
                 </div>
                 <div>
                     <p class="text-xs text-gray-500 mb-1">Requester Name</p>

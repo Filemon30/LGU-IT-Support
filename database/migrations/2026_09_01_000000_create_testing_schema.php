@@ -8,25 +8,25 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (!Schema::hasTable('colors')) {
+        if (! Schema::hasTable('colors')) {
             Schema::create('colors', function (Blueprint $table) {
-                $table->unsignedBigInteger('color_id')->primary();
+                $table->bigIncrements('color_id');
                 $table->string('color_name');
                 $table->string('color_value');
                 $table->timestamps();
             });
         }
 
-        if (!Schema::hasTable('roles')) {
+        if (! Schema::hasTable('roles')) {
             Schema::create('roles', function (Blueprint $table) {
-                $table->unsignedInteger('role_id')->primary();
+                $table->increments('role_id');
                 $table->string('role_name');
             });
         }
 
-        if (!Schema::hasTable('priority_levels')) {
+        if (! Schema::hasTable('priority_levels')) {
             Schema::create('priority_levels', function (Blueprint $table) {
-                $table->unsignedInteger('priority_level_id')->primary();
+                $table->increments('priority_level_id');
                 $table->string('priority_name');
                 $table->string('priority_description', 500)->nullable();
                 $table->unsignedInteger('response_target_minutes')->nullable();
@@ -34,9 +34,9 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('user_informations')) {
+        if (! Schema::hasTable('user_informations')) {
             Schema::create('user_informations', function (Blueprint $table) {
-                $table->unsignedInteger('user_info_id')->primary();
+                $table->increments('user_info_id');
                 $table->string('first_name', 100);
                 $table->string('last_name', 100);
                 $table->string('middle_name', 100)->nullable();
@@ -51,9 +51,9 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('user_accounts')) {
+        if (! Schema::hasTable('user_accounts')) {
             Schema::create('user_accounts', function (Blueprint $table) {
-                $table->unsignedInteger('user_acc_id')->primary();
+                $table->increments('user_acc_id');
                 $table->string('email')->unique();
                 $table->string('password_hash');
                 $table->dateTime('last_login_at')->nullable();
@@ -62,12 +62,12 @@ return new class extends Migration
         }
 
         if (Schema::hasTable('users') && ! Schema::hasColumn('users', 'staff_ref_num')) {
-            Schema::dropIfExists('users');
+            throw new RuntimeException('The existing users table uses a different schema. Preserve it and migrate its accounts explicitly before continuing.');
         }
 
-        if (!Schema::hasTable('users')) {
+        if (! Schema::hasTable('users')) {
             Schema::create('users', function (Blueprint $table) {
-                $table->unsignedInteger('user_id')->primary();
+                $table->increments('user_id');
                 $table->string('staff_ref_num', 50)->unique();
                 $table->unsignedInteger('role_id');
                 $table->unsignedInteger('user_info_id')->unique();
@@ -81,9 +81,9 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('barangays')) {
+        if (! Schema::hasTable('barangays')) {
             Schema::create('barangays', function (Blueprint $table) {
-                $table->unsignedInteger('barangay_id')->primary();
+                $table->increments('barangay_id');
                 $table->string('barangay_ref_num', 50)->unique();
                 $table->string('barangay_name')->unique();
                 $table->string('secret_key_hash');
@@ -92,9 +92,9 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('offices')) {
+        if (! Schema::hasTable('offices')) {
             Schema::create('offices', function (Blueprint $table) {
-                $table->unsignedInteger('office_id')->primary();
+                $table->increments('office_id');
                 $table->string('office_ref_num', 50)->unique();
                 $table->string('office_name')->unique();
                 $table->string('status')->default('Active');
@@ -102,9 +102,9 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('divisions')) {
+        if (! Schema::hasTable('divisions')) {
             Schema::create('divisions', function (Blueprint $table) {
-                $table->unsignedInteger('division_id')->primary();
+                $table->increments('division_id');
                 $table->unsignedInteger('office_id');
                 $table->string('division_ref_num', 50)->unique();
                 $table->string('division_name');
@@ -118,9 +118,9 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('services')) {
+        if (! Schema::hasTable('services')) {
             Schema::create('services', function (Blueprint $table) {
-                $table->unsignedInteger('service_id')->primary();
+                $table->increments('service_id');
                 $table->string('service_ref_num', 50)->unique();
                 $table->string('service_name');
                 $table->text('description')->nullable();
@@ -129,9 +129,9 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('categories')) {
+        if (! Schema::hasTable('categories')) {
             Schema::create('categories', function (Blueprint $table) {
-                $table->unsignedInteger('category_id')->primary();
+                $table->increments('category_id');
                 $table->unsignedInteger('service_id')->nullable();
                 $table->string('category_name');
                 $table->text('description')->nullable();
@@ -143,19 +143,19 @@ return new class extends Migration
                 $table->foreign('color_id')->references('color_id')->on('colors');
                 $table->foreign('service_id')->references('service_id')->on('services');
             });
-        } elseif (!Schema::hasColumn('categories', 'service_id')) {
+        } elseif (! Schema::hasColumn('categories', 'service_id')) {
             Schema::table('categories', function (Blueprint $table) {
                 $table->unsignedInteger('service_id')->nullable()->after('category_id');
                 $table->foreign('service_id')->references('service_id')->on('services');
             });
         }
 
-        if (!Schema::hasTable('issues')) {
+        if (! Schema::hasTable('issues')) {
             Schema::create('issues', function (Blueprint $table) {
-                $table->unsignedInteger('issue_id')->primary();
+                $table->increments('issue_id');
                 $table->unsignedInteger('category_id');
                 $table->string('issue_ref_num', 50)->unique();
-                $table->text('description')->nullable();
+                $table->string('description')->nullable();
                 $table->unsignedInteger('default_priority_level_id')->nullable();
                 $table->string('status')->default('Active');
                 $table->timestamps();
@@ -166,23 +166,23 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('requesters')) {
+        if (! Schema::hasTable('requesters')) {
             Schema::create('requesters', function (Blueprint $table) {
-                $table->unsignedInteger('requester_id')->primary();
+                $table->increments('requester_id');
                 $table->string('requester_type');
                 $table->unsignedInteger('barangay_id')->nullable()->unique();
                 $table->unsignedInteger('division_id')->nullable()->unique();
                 $table->string('status')->default('Active');
-                $table->timestamp('created_at')->nullable();
+                $table->timestamp('created_at')->useCurrent();
 
                 $table->foreign('barangay_id')->references('barangay_id')->on('barangays');
                 $table->foreign('division_id')->references('division_id')->on('divisions');
             });
         }
 
-        if (!Schema::hasTable('tickets')) {
+        if (! Schema::hasTable('tickets')) {
             Schema::create('tickets', function (Blueprint $table) {
-                $table->unsignedInteger('ticket_id')->primary();
+                $table->increments('ticket_id');
                 $table->string('ticket_ref_num', 50)->unique();
                 $table->unsignedInteger('requester_id');
                 $table->unsignedInteger('issue_id');
@@ -201,15 +201,15 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('ticket_assignments')) {
+        if (! Schema::hasTable('ticket_assignments')) {
             Schema::create('ticket_assignments', function (Blueprint $table) {
-                $table->unsignedInteger('assignment_id')->primary();
+                $table->increments('assignment_id');
                 $table->unsignedInteger('ticket_id');
                 $table->unsignedInteger('assigned_to');
                 $table->unsignedInteger('assigned_by');
                 $table->string('assignment_type')->default('Initial Assignment');
                 $table->text('remarks')->nullable();
-                $table->timestamp('created_at')->nullable();
+                $table->timestamp('created_at')->useCurrent();
 
                 $table->foreign('ticket_id')->references('ticket_id')->on('tickets')->onDelete('cascade');
                 $table->foreign('assigned_to')->references('user_id')->on('users');
@@ -217,24 +217,24 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('ticket_status_history')) {
+        if (! Schema::hasTable('ticket_status_history')) {
             Schema::create('ticket_status_history', function (Blueprint $table) {
-                $table->unsignedInteger('history_id')->primary();
+                $table->increments('history_id');
                 $table->unsignedInteger('ticket_id');
                 $table->string('old_status')->nullable();
                 $table->string('new_status');
                 $table->unsignedInteger('changed_by');
                 $table->text('remarks')->nullable();
-                $table->timestamp('created_at')->nullable();
+                $table->timestamp('created_at')->useCurrent();
 
                 $table->foreign('ticket_id')->references('ticket_id')->on('tickets')->onDelete('cascade');
                 $table->foreign('changed_by')->references('user_id')->on('users');
             });
         }
 
-        if (!Schema::hasTable('ticket_comments')) {
+        if (! Schema::hasTable('ticket_comments')) {
             Schema::create('ticket_comments', function (Blueprint $table) {
-                $table->unsignedInteger('comment_id')->primary();
+                $table->increments('comment_id');
                 $table->unsignedInteger('ticket_id');
                 $table->unsignedInteger('user_id');
                 $table->text('comment');
@@ -245,25 +245,25 @@ return new class extends Migration
             });
         }
 
-        if (!Schema::hasTable('ticket_attachments')) {
+        if (! Schema::hasTable('ticket_attachments')) {
             Schema::create('ticket_attachments', function (Blueprint $table) {
-                $table->unsignedInteger('attachment_id')->primary();
+                $table->increments('attachment_id');
                 $table->unsignedInteger('ticket_id');
                 $table->unsignedInteger('uploaded_by');
                 $table->string('file_name');
                 $table->string('file_path', 500);
                 $table->string('file_type', 100)->nullable();
                 $table->unsignedBigInteger('file_size')->nullable();
-                $table->timestamp('created_at')->nullable();
+                $table->timestamp('created_at')->useCurrent();
 
                 $table->foreign('ticket_id')->references('ticket_id')->on('tickets')->onDelete('cascade');
                 $table->foreign('uploaded_by')->references('user_id')->on('users');
             });
         }
 
-        if (!Schema::hasTable('notifications')) {
+        if (! Schema::hasTable('notifications')) {
             Schema::create('notifications', function (Blueprint $table) {
-                $table->unsignedInteger('notification_id')->primary();
+                $table->increments('notification_id');
                 $table->string('notification_ref_num', 50)->unique();
                 $table->unsignedInteger('user_id');
                 $table->string('notification_title', 255)->nullable();
@@ -271,15 +271,15 @@ return new class extends Migration
                 $table->text('target_url')->nullable();
                 $table->string('notification_status')->default('Unread');
                 $table->dateTime('read_at')->nullable();
-                $table->timestamp('created_at')->nullable();
+                $table->timestamp('created_at')->useCurrent();
 
                 $table->foreign('user_id')->references('user_id')->on('users')->onDelete('cascade');
             });
         }
 
-        if (!Schema::hasTable('admin_transactions')) {
+        if (! Schema::hasTable('admin_transactions')) {
             Schema::create('admin_transactions', function (Blueprint $table) {
-                $table->unsignedInteger('admin_transaction_id')->primary();
+                $table->increments('admin_transaction_id');
                 $table->string('admin_transaction_ref', 50)->unique();
                 $table->unsignedInteger('handled_by');
                 $table->string('action_type');
@@ -288,15 +288,15 @@ return new class extends Migration
                 $table->text('description')->nullable();
                 $table->text('old_values')->nullable();
                 $table->text('new_values')->nullable();
-                $table->timestamp('created_at')->nullable();
+                $table->timestamp('created_at')->useCurrent();
 
                 $table->foreign('handled_by')->references('user_id')->on('users');
             });
         }
 
-        if (!Schema::hasTable('knowledge_base')) {
+        if (! Schema::hasTable('knowledge_base')) {
             Schema::create('knowledge_base', function (Blueprint $table) {
-                $table->unsignedInteger('knowledge_id')->primary();
+                $table->increments('knowledge_id');
                 $table->unsignedInteger('category_id');
                 $table->string('knowledge_ref_num', 50)->unique();
                 $table->string('knowledge_title');
@@ -304,7 +304,7 @@ return new class extends Migration
                 $table->text('troubleshooting_steps')->nullable();
                 $table->unsignedInteger('created_by');
                 $table->unsignedInteger('updated_by')->nullable();
-                $table->string('status')->default('Active');
+                $table->string('status')->default('Draft');
                 $table->timestamps();
 
                 $table->foreign('category_id')->references('category_id')->on('categories');
@@ -316,25 +316,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('knowledge_base');
-        Schema::dropIfExists('admin_transactions');
-        Schema::dropIfExists('notifications');
-        Schema::dropIfExists('ticket_attachments');
-        Schema::dropIfExists('ticket_comments');
-        Schema::dropIfExists('ticket_status_history');
-        Schema::dropIfExists('ticket_assignments');
-        Schema::dropIfExists('tickets');
-        Schema::dropIfExists('requesters');
-        Schema::dropIfExists('issues');
-        Schema::dropIfExists('categories');
-        Schema::dropIfExists('divisions');
-        Schema::dropIfExists('offices');
-        Schema::dropIfExists('barangays');
-        Schema::dropIfExists('users');
-        Schema::dropIfExists('user_accounts');
-        Schema::dropIfExists('user_informations');
-        Schema::dropIfExists('priority_levels');
-        Schema::dropIfExists('roles');
-        Schema::dropIfExists('colors');
+        // Existing installations import these tables independently of migrations.
+        // A rollback must not drop their data or pre-existing tables.
     }
 };

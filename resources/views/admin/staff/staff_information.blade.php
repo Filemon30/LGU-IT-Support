@@ -214,54 +214,130 @@
                     'Ticket No.',
                     'Requester',
                     'Category',
+                    'Priority',
                     'Status',
-                    'Date Archived',
+                    'Date Submitted',
                 ]"
                 :actions="true"
             >
 
                 <x-slot:body>
 
-                    <tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">
-                        <td class="whitespace-nowrap px-4 py-3 text-gray-900">
-                            TCKT-00001
-                        </td>
+                    @forelse ($tickets as $ticket)
+                        @php
+                            $requesterName = $ticket->requester->requester_type === 'Barangay'
+                                ? 'Barangay - ' . ($ticket->requester->barangay->barangay_name ?? '-')
+                                : 'Office (' . ($ticket->requester->division->office->office_name ?? '-') . ') - ' . ($ticket->requester->division->division_name ?? '-');
 
-                        <td class="whitespace-nowrap px-4 py-3 text-gray-900">
-                            Barangay Amihan
-                        </td>
+                            $categoryName = $ticket->issue->category->category_name ?? '-';
+                            $priorityName = $ticket->priority->priority_name ?? '-';
 
-                        <td class="px-4 py-3">
-                            <x-badge
-                                label="Software"
-                                color="blue"
-                                icon="ti ti-devices-2"
-                            />
-                        </td>
+                            $priorityColor = match (strtolower($priorityName)) {
+                                'critical' => 'red',
+                                'high' => 'orange',
+                                'medium' => 'yellow',
+                                'low' => 'green',
+                                default => 'gray',
+                            };
 
-                        <td class="px-4 py-3">
-                            <x-badge
-                                label="Pending"
-                                color="orange"
-                            />
-                        </td>
+                            $priorityIcon = match (strtolower($priorityName)) {
+                                'critical' => 'ti ti-alert-circle',
+                                'high' => 'ti ti-circle-arrow-up',
+                                'medium' => 'ti ti-circle-half-vertical',
+                                'low' => 'ti ti-circle-arrow-down',
+                                default => 'ti ti-help-circle',
+                            };
 
-                        <td class="whitespace-nowrap px-4 py-3 text-gray-900">
-                            08/29/2026
-                        </td>
+                            $statusDisplay = match ($ticket->ticket_status) {
+                                'Pending', 'Confirmed' => 'Pending',
+                                'On Progress' => 'Processing',
+                                'Resolved' => 'Completed',
+                                'Cancelled' => 'Cancelled',
+                                default => $ticket->ticket_status,
+                            };
 
-                        <td class="px-4 py-3">
-                            <div class="flex items-center gap-1.5">
-                                <x-action_btn
-                                    icon="ti ti-eye"
+                            $statusColor = match ($statusDisplay) {
+                                'Pending' => 'orange',
+                                'Processing' => 'yellow',
+                                'Completed' => 'blue',
+                                'Cancelled' => 'red',
+                                default => 'gray',
+                            };
+
+                            $statusIcon = match ($statusDisplay) {
+                                'Pending' => 'ti ti-clock',
+                                'Processing' => 'ti ti-loader',
+                                'Completed' => 'ti ti-circle-check-filled',
+                                'Cancelled' => 'ti ti-circle-x',
+                                default => 'ti ti-help-circle',
+                            };
+
+                            $submittedAt = $ticket->created_at->setTimezone('Asia/Manila')->format('m/d/Y h:i A');
+                        @endphp
+
+                        <tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">
+                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                                {{ $ticket->ticket_ref_num }}
+                            </td>
+
+                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                                {{ $requesterName }}
+                            </td>
+
+                            <td class="px-4 py-3">
+                                <x-badge
+                                    :label="$categoryName"
                                     color="blue"
-                                    title="View Ticket"
-                                    data-modal-open="ticket-information-modal"
+                                    icon="ti ti-category"
                                 />
-                            </div>
-                        </td>
-                    </tr>
+                            </td>
 
+                            <td class="px-4 py-3">
+                                <x-badge
+                                    :label="$priorityName"
+                                    :color="$priorityColor"
+                                    :icon="$priorityIcon"
+                                />
+                            </td>
+
+                            <td class="px-4 py-3">
+                                <x-badge
+                                    :label="$statusDisplay"
+                                    :color="$statusColor"
+                                    :icon="$statusIcon"
+                                />
+                            </td>
+
+                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                                {{ $submittedAt }}
+                            </td>
+
+                            <td class="px-4 py-3">
+                                <div class="flex items-center gap-1.5">
+                                    <x-action_btn
+                                        icon="ti ti-eye"
+                                        color="blue"
+                                        title="View Ticket"
+                                        data-modal-open="ticket-information-modal"
+                                        data-ticket-ref="{{ $ticket->ticket_ref_num }}"
+                                        data-requester="{{ $requesterName }}"
+                                        data-category="{{ $categoryName }}"
+                                        data-priority="{{ $priorityName }}"
+                                        data-status="{{ $statusDisplay }}"
+                                        data-date="{{ $submittedAt }}"
+                                        data-issue="{{ $ticket->issue->description ?? '-' }}"
+                                        data-description="{{ $ticket->description ?? '-' }}"
+                                    />
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7" class="px-4 py-8 text-center text-sm text-gray-500">
+                                No tickets are assigned to this staff member.
+                            </td>
+                        </tr>
+                    @endforelse
 
                 </x-slot:body>
 
@@ -290,80 +366,64 @@
                     Ticket No.:
                 </span>
 
-                <span class="text-xs">
-                    TCKT-00001
-                </span>
+                <span id="ticket-modal-ref" class="text-xs break-all"></span>
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Category:
                 </span>
 
                 <x-badge
+                    id="ticket-modal-category"
                     color="blue"
-                    icon="ti ti-devices-2"
-                    class="inline-flex items-center justify-center text-center"
-                    label="Software"
+                    icon="ti ti-category"
+                    label=""
+                    class="inline-flex items-center justify-center justify-self-start text-center"
                 />
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Date Submitted:
                 </span>
 
-                <span class="text-xs">
-                    08/30/2026
-                </span>
+                <span id="ticket-modal-date" class="text-xs"></span>
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Requester:
                 </span>
 
-                <span class="text-xs">
-                    Barangay Amihan
-                </span>
+                <span id="ticket-modal-requester" class="text-xs break-words"></span>
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Priority Level:
                 </span>
 
-                <x-badge
-                    color="red"
-                    class="inline-flex items-center justify-center text-center"
-                    label="Critical"
-                />
+                <span id="ticket-modal-priority" class="justify-self-start"></span>
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Ticket Status:
                 </span>
 
-                <x-badge
-                    color="orange"
-                    class="inline-flex items-center justify-center text-center"
-                    label="Pending"
-                />
-                
+                <span id="ticket-modal-status" class="justify-self-start"></span>
 
             </div>
 
         </x-card>
 
 
-        {{-- Description & Reason --}}
+        {{-- Issue & Description --}}
         <x-card
             color="dark"
             class="w-full h-full"
         >
 
-            <div>
+            <div class="space-y-3">
 
-                {{-- Reason --}}
+                {{-- Issue --}}
                 <div>
                     <span class="text-xs font-semibold">
-                        Reason:
+                        Issue:
                     </span>
 
-                    <p class="text-xs text-gray-700">
-                        Blue Screen
-                    </p>
+                    <p id="ticket-modal-issue" class="text-xs text-gray-700 break-words"></p>
                 </div>
 
                 {{-- Description --}}
@@ -372,12 +432,8 @@
                         Description:
                     </span>
 
-                    <p class="text-xs text-gray-700">
-                        Dili ko makatrabaho kay nag blue screen akong pc and naa koy need nga ipasa.
-                    </p>
+                    <p id="ticket-modal-description" class="text-xs text-gray-700 break-words"></p>
                 </div>
-
-                
 
             </div>
 
@@ -630,5 +686,117 @@
         </div>
     </div>
 
+
+    {{-- Ticket Information Modal Populator --}}
+    <script>
+        (function () {
+            var priorityColorKeys = {
+                critical: 'red',
+                high: 'orange',
+                medium: 'yellow',
+                low: 'green'
+            };
+
+            var priorityIcons = {
+                critical: 'ti ti-alert-circle',
+                high: 'ti ti-circle-arrow-up',
+                medium: 'ti ti-circle-half-vertical',
+                low: 'ti ti-circle-arrow-down'
+            };
+
+            var statusColorKeys = {
+                'Pending': 'orange',
+                'Processing': 'yellow',
+                'Completed': 'blue',
+                'Cancelled': 'red'
+            };
+
+            var statusIcons = {
+                'Pending': 'ti ti-clock',
+                'Processing': 'ti ti-loader',
+                'Completed': 'ti ti-circle-check-filled',
+                'Cancelled': 'ti ti-circle-x'
+            };
+
+            var badgeStyles = {
+                red: { bg: '239, 68, 68', text: '#f87171', icon: 'ti ti-help-circle' },
+                orange: { bg: '249, 115, 22', text: '#fb923c', icon: 'ti ti-help-circle' },
+                yellow: { bg: '234, 179, 8', text: '#facc15', icon: 'ti ti-help-circle' },
+                green: { bg: '34, 197, 94', text: '#4ade80', icon: 'ti ti-help-circle' },
+                blue: { bg: '59, 130, 246', text: '#60a5fa', icon: 'ti ti-help-circle' },
+                gray: { bg: '107, 114, 128', text: '#9ca3af', icon: 'ti ti-help-circle' }
+            };
+
+            function buildBadge(label, colorKey, icon) {
+                var style = badgeStyles[colorKey] || badgeStyles.gray;
+
+                var badge = document.createElement('span');
+                badge.className = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap';
+                badge.style.backgroundColor = 'rgba(' + style.bg + ', 0.10)';
+                badge.style.color = style.text;
+                badge.style.borderColor = 'rgba(' + style.bg + ', 0.30)';
+
+                var iconElement = document.createElement('i');
+                iconElement.className = (icon || style.icon) + ' text-[0.7rem]';
+
+                var labelElement = document.createElement('span');
+                labelElement.className = 'text-[0.7rem]';
+                labelElement.textContent = label;
+
+                badge.appendChild(iconElement);
+                badge.appendChild(labelElement);
+
+                return badge;
+            }
+
+            function renderBadge(containerId, label, colorKey, icon) {
+                var container = document.getElementById(containerId);
+
+                if (!container) {
+                    return;
+                }
+
+                container.replaceChildren(buildBadge(label, colorKey, icon));
+            }
+
+            document.addEventListener('click', function (event) {
+                var button = event.target.closest('[data-modal-open="ticket-information-modal"]');
+
+                if (!button) {
+                    return;
+                }
+
+                document.getElementById('ticket-modal-ref').textContent =
+                    button.getAttribute('data-ticket-ref') || '-';
+
+                document.getElementById('ticket-modal-date').textContent =
+                    button.getAttribute('data-date') || '-';
+
+                document.getElementById('ticket-modal-requester').textContent =
+                    button.getAttribute('data-requester') || '-';
+
+                document.getElementById('ticket-modal-issue').textContent =
+                    button.getAttribute('data-issue') || '-';
+
+                document.getElementById('ticket-modal-description').textContent =
+                    button.getAttribute('data-description') || '-';
+
+                var categoryBadge = document.getElementById('ticket-modal-category');
+
+                if (categoryBadge && categoryBadge.lastElementChild) {
+                    categoryBadge.lastElementChild.textContent =
+                        button.getAttribute('data-category') || '-';
+                }
+
+                var priorityName = button.getAttribute('data-priority') || '-';
+                var priorityKey = priorityColorKeys[priorityName.toLowerCase()] || 'gray';
+                renderBadge('ticket-modal-priority', priorityName, priorityKey, priorityIcons[priorityName.toLowerCase()]);
+
+                var statusName = button.getAttribute('data-status') || '-';
+                var statusKey = statusColorKeys[statusName] || 'gray';
+                renderBadge('ticket-modal-status', statusName, statusKey, statusIcons[statusName]);
+            });
+        })();
+    </script>
 
 @endsection

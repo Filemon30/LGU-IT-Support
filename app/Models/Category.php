@@ -20,6 +20,7 @@ class Category extends Model
     protected $keyType = 'int';
 
     protected $fillable = [
+        'service_id',
         'category_name',
         'description',
         'icon',

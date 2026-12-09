@@ -146,6 +146,36 @@ class AuthControllerTest extends TestCase
         $response->assertSessionHasErrors('email');
     }
 
+    public function test_invalid_credentials_are_visible_on_login_form(): void
+    {
+        $this->createAdminUser(['email' => 'admin@biringancity.gov.ph', 'password' => 'correctpassword']);
+
+        $this->from('/login')->post('/login', [
+            'email' => 'admin@biringancity.gov.ph',
+            'password' => 'wrongpassword',
+        ])->assertRedirect('/login');
+
+        $this->get('/login', ['referer' => url('/')])
+            ->assertOk()
+            ->assertSee('Invalid email or password.')
+            ->assertSee('value="admin@biringancity.gov.ph"', false)
+            ->assertSee('signin-error visible', false)
+            ->assertDontSee('wrongpassword');
+    }
+
+    public function test_password_validation_error_is_visible_on_login_form(): void
+    {
+        $this->from('/login')->post('/login', [
+            'email' => 'admin@biringancity.gov.ph',
+            'password' => '',
+        ])->assertRedirect('/login');
+
+        $this->get('/login', ['referer' => url('/')])
+            ->assertOk()
+            ->assertSee('Must not be Empty')
+            ->assertSee('id="password-error" class="signin-error visible"', false);
+    }
+
     public function test_login_with_inactive_account(): void
     {
         $role = Role::factory()->admin()->create();

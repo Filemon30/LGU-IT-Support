@@ -68,6 +68,8 @@
 
     <div class="max-w-7xl mx-auto px-4 py-6 space-y-6">
 
+        <p class="text-sm font-medium text-gray-600">Tickets created today &middot; As of <time datetime="{{ $dashboardDate->toDateString() }}">{{ $dashboardDate->format('F j, Y') }}</time></p>
+
         {{-- Cards & Priority Side by Side --}}
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
             <x-card class="lg:col-span-2 h-full">
@@ -90,10 +92,10 @@
                     />
 
                     <x-overview_card
-                        icon="ti ti-checklist"
-                        label="Confirmed"
-                        :total="$confirmedCount"
-                        id="confirmed-count"
+                        icon="ti ti-player-pause"
+                        label="On Hold"
+                        :total="$onHoldCount"
+                        id="on-hold-count"
                         color="d-blue"
                     />
 
@@ -156,13 +158,10 @@
                         <span id="hw-pending" class="font-semibold text-gray-900">{{ $hardwareStatuses['Pending'] ?? 0 }}</span>
                     </div>
                     <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
-                        <span class="text-gray-500">Confirmed</span>
-                        <span id="hw-confirmed" class="font-semibold text-gray-900">{{ $hardwareStatuses['Confirmed'] ?? 0 }}</span>
-                    </div>
-                    <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
                         <span class="text-gray-500">Progress</span>
                         <span id="hw-progress" class="font-semibold text-gray-900">{{ $hardwareStatuses['On Progress'] ?? 0 }}</span>
                     </div>
+                    <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm"><span class="text-gray-500">On Hold</span><span id="hw-hold" class="font-semibold text-gray-900">{{ $hardwareStatuses['On Hold'] ?? 0 }}</span></div>
                     <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
                         <span class="text-gray-500">Resolved</span>
                         <span id="hw-resolved" class="font-semibold text-gray-900">{{ $hardwareStatuses['Resolved'] ?? 0 }}</span>
@@ -186,13 +185,10 @@
                         <span id="sw-pending" class="font-semibold text-gray-900">{{ $softwareStatuses['Pending'] ?? 0 }}</span>
                     </div>
                     <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
-                        <span class="text-gray-500">Confirmed</span>
-                        <span id="sw-confirmed" class="font-semibold text-gray-900">{{ $softwareStatuses['Confirmed'] ?? 0 }}</span>
-                    </div>
-                    <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
                         <span class="text-gray-500">Progress</span>
                         <span id="sw-progress" class="font-semibold text-gray-900">{{ $softwareStatuses['On Progress'] ?? 0 }}</span>
                     </div>
+                    <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm"><span class="text-gray-500">On Hold</span><span id="sw-hold" class="font-semibold text-gray-900">{{ $softwareStatuses['On Hold'] ?? 0 }}</span></div>
                     <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
                         <span class="text-gray-500">Resolved</span>
                         <span id="sw-resolved" class="font-semibold text-gray-900">{{ $softwareStatuses['Resolved'] ?? 0 }}</span>
@@ -216,13 +212,10 @@
                         <span id="net-pending" class="font-semibold text-gray-900">{{ $networkStatuses['Pending'] ?? 0 }}</span>
                     </div>
                     <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
-                        <span class="text-gray-500">Confirmed</span>
-                        <span id="net-confirmed" class="font-semibold text-gray-900">{{ $networkStatuses['Confirmed'] ?? 0 }}</span>
-                    </div>
-                    <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
                         <span class="text-gray-500">Progress</span>
                         <span id="net-progress" class="font-semibold text-gray-900">{{ $networkStatuses['On Progress'] ?? 0 }}</span>
                     </div>
+                    <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm"><span class="text-gray-500">On Hold</span><span id="net-hold" class="font-semibold text-gray-900">{{ $networkStatuses['On Hold'] ?? 0 }}</span></div>
                     <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
                         <span class="text-gray-500">Resolved</span>
                         <span id="net-resolved" class="font-semibold text-gray-900">{{ $networkStatuses['Resolved'] ?? 0 }}</span>
@@ -246,13 +239,10 @@
                         <span id="oth-pending" class="font-semibold text-gray-900">{{ $othersStatuses['Pending'] ?? 0 }}</span>
                     </div>
                     <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
-                        <span class="text-gray-500">Confirmed</span>
-                        <span id="oth-confirmed" class="font-semibold text-gray-900">{{ $othersStatuses['Confirmed'] ?? 0 }}</span>
-                    </div>
-                    <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
                         <span class="text-gray-500">Progress</span>
                         <span id="oth-progress" class="font-semibold text-gray-900">{{ $othersStatuses['On Progress'] ?? 0 }}</span>
                     </div>
+                    <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm"><span class="text-gray-500">On Hold</span><span id="oth-hold" class="font-semibold text-gray-900">{{ $othersStatuses['On Hold'] ?? 0 }}</span></div>
                     <div class="rounded-md bg-gray-50 px-3 py-2 flex items-center justify-between text-sm">
                         <span class="text-gray-500">Resolved</span>
                         <span id="oth-resolved" class="font-semibold text-gray-900">{{ $othersStatuses['Resolved'] ?? 0 }}</span>
@@ -550,7 +540,38 @@
         function queueTicket(data) {
             ticketQueue.push(data);
             processTicketQueue();
-            updateDashboardCounters(data);
+            refreshDashboardCounters();
+        }
+
+        function refreshDashboardCounters() {
+            fetch(window.location.href, { cache: 'no-store' })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('Dashboard refresh failed');
+                    return response.text();
+                })
+                .then(function (html) {
+                    var updated = new DOMParser().parseFromString(html, 'text/html');
+                    var ids = ['total-tickets', 'pending-count', 'in-progress-count', 'resolved-count', 'unassigned-count', 'on-hold-count',
+                        'priority-critical', 'priority-high', 'priority-medium', 'priority-low'];
+                    ['hw', 'sw', 'net', 'oth'].forEach(function (prefix) {
+                        ['total', 'pending', 'progress', 'hold', 'resolved'].forEach(function (suffix) {
+                            ids.push(prefix + '-' + suffix);
+                        });
+                    });
+                    ids.forEach(function (id) {
+                        var current = document.getElementById(id);
+                        var next = updated.getElementById(id);
+                        if (current && next) current.textContent = next.textContent;
+                    });
+                    var date = document.querySelector('time[datetime]');
+                    var nextDate = updated.querySelector('time[datetime]');
+                    if (date && nextDate) {
+                        date.textContent = nextDate.textContent;
+                        date.dateTime = nextDate.dateTime;
+                    }
+                    recalcPriorityBars();
+                })
+                .catch(function (error) { console.error(error); });
         }
 
         function updateDateTime() {
@@ -575,6 +596,7 @@
 
         updateDateTime();
         setInterval(updateDateTime, 1000);
+        setInterval(refreshDashboardCounters, 60000);
 
 
         /*
@@ -590,17 +612,16 @@
                         queueTicket(e);
                     })
                     .listen('.ticket-assigned', (e) => {
-                        if (e.ticket_status === 'Confirmed') {
-                            decrementEl('pending-count');
-                            incrementEl('confirmed-count');
-                            decrementEl('unassigned-count');
-                        }
+                        refreshDashboardCounters();
+                    })
+                    .listen('.ticket-status-updated', () => {
+                        refreshDashboardCounters();
                     })
                     .listen('.ticket-cancelled', (e) => {
-                        decrementTotalAndCategory(e);
+                        refreshDashboardCounters();
                     })
                     .listen('.ticket-soft-deleted', (e) => {
-                        decrementTotalAndCategory(e);
+                        refreshDashboardCounters();
                     });
             }
         });

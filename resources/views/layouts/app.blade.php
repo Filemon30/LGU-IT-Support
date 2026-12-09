@@ -23,7 +23,7 @@
 
     <title>
         @yield('title', 'Dashboard')
-        - City of Biringan EnchantaTech
+        - {{ $systemSettings->system_name }}
     </title>
 
     @yield('head')
@@ -306,7 +306,7 @@
 
             <x-side_nav_btn
                 icon="ti ti-history"
-                label="History"
+                :label="$isAdmin ? 'Activity Logs' : 'History'"
                 href="{{ $isAdmin ? route('admin.history') : route('history') }}"
                 data-sidebar-btn
                 data-ajax-nav
@@ -454,18 +454,20 @@
 
                 @php
 
-                    $notifications = \App\Models\Notification::where('user_id', session('user_id'))
+                    $notificationQuery = \App\Models\Notification::where('user_id', session('user_id'));
+
+                    $notificationStats = (clone $notificationQuery)
+                        ->selectRaw("COALESCE(SUM(CASE WHEN notification_status = 'Unread' THEN 1 ELSE 0 END), 0) as unread")
+                        ->selectRaw("COALESCE(SUM(CASE WHEN notification_status = 'Unread' AND created_at >= ? THEN 1 ELSE 0 END), 0) as recent", [now()->subHours(24)])
+                        ->first();
+
+                    $unreadCount = (int) ($notificationStats->unread ?? 0);
+                    $newCount = (int) ($notificationStats->recent ?? 0);
+
+                    $notifications = (clone $notificationQuery)
                         ->orderBy('created_at', 'desc')
+                        ->limit(50)
                         ->get();
-
-                    $unreadCount = \App\Models\Notification::where('user_id', session('user_id'))
-                        ->where('notification_status', 'Unread')
-                        ->count();
-
-                    $newCount = \App\Models\Notification::where('user_id', session('user_id'))
-                        ->where('notification_status', 'Unread')
-                        ->where('created_at', '>=', now()->subHours(24))
-                        ->count();
 
                 @endphp
 
@@ -831,56 +833,70 @@
 
     // Real-time notification listener via Reverb
     (function() {
+        var currentUserId = {{ session('user_id', 0) }};
+
+        function handleNotification(e) {
+            showToast(escapeHtml(e.notification_title || 'New Notification'), escapeHtml(e.notification_message || ''), 'info');
+            var badge = document.getElementById('notif-unread-badge');
+            if (badge) {
+                badge.style.display = 'flex';
+                var current = parseInt(badge.textContent) || 0;
+                badge.textContent = current + 1;
+            }
+
+            var newCountEl = document.getElementById('notif-new-count');
+            if (newCountEl) {
+                var parts = newCountEl.textContent.match(/(\d+)/);
+                var currentCount = parts ? parseInt(parts[1]) : 0;
+                newCountEl.textContent = (currentCount + 1) + ' new';
+            }
+
+            var unreadCountEl = document.getElementById('notif-unread-count');
+            if (unreadCountEl) {
+                var parts2 = unreadCountEl.textContent.match(/(\d+)/);
+                var currentUnread = parts2 ? parseInt(parts2[1]) : 0;
+                unreadCountEl.textContent = (currentUnread + 1) + ' unread';
+            }
+
+            var list = document.querySelector('#notif-sidebar .flex-1.overflow-y-auto');
+            if (list) {
+                var emptyState = list.querySelector('.px-5.py-12');
+                if (emptyState) emptyState.remove();
+
+                var title = e.notification_title || e.notification_message || 'New Notification';
+                var message = e.notification_message || '';
+                var targetUrl = e.target_url || '#';
+                var timeAgo = 'just now';
+
+                var item = document.createElement('a');
+                item.href = targetUrl;
+                item.className = 'notif-link block border-b border-gray-100 px-5 py-3.5 transition-colors bg-[#eef4ff] hover:bg-[#e3edff]';
+                item.innerHTML =
+                    '<div class="flex items-center gap-2">' +
+                        '<span class="text-sm font-bold text-gray-900">' + escapeHtml(title) + '</span>' +
+                        '<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500 notif-dot-unread"></span>' +
+                    '</div>' +
+                    (message ? '<div class="mt-1 text-xs text-gray-500 line-clamp-2">' + escapeHtml(message) + '</div>' : '') +
+                    '<div class="mt-1 text-[11px] text-gray-400">' + timeAgo + '</div>';
+
+                list.insertBefore(item, list.firstChild);
+            }
+        }
+
         function bindEcho() {
             if (typeof window.Echo === 'undefined') return false;
 
-            window.Echo.channel('notifications')
-                .listen('.notification-created', function(e) {
-                    var badge = document.getElementById('notif-unread-badge');
-                    if (badge) {
-                        badge.style.display = 'flex';
-                        var current = parseInt(badge.textContent) || 0;
-                        badge.textContent = current + 1;
-                    }
-
-                    var newCountEl = document.getElementById('notif-new-count');
-                    if (newCountEl) {
-                        var parts = newCountEl.textContent.match(/(\d+)/);
-                        var currentCount = parts ? parseInt(parts[1]) : 0;
-                        newCountEl.textContent = (currentCount + 1) + ' new';
-                    }
-
-                    var unreadCountEl = document.getElementById('notif-unread-count');
-                    if (unreadCountEl) {
-                        var parts2 = unreadCountEl.textContent.match(/(\d+)/);
-                        var currentUnread = parts2 ? parseInt(parts2[1]) : 0;
-                        unreadCountEl.textContent = (currentUnread + 1) + ' unread';
-                    }
-
-                    var list = document.querySelector('#notif-sidebar .flex-1.overflow-y-auto');
-                    if (list) {
-                        var emptyState = list.querySelector('.px-5.py-12');
-                        if (emptyState) emptyState.remove();
-
-                        var title = e.notification_title || e.notification_message || 'New Notification';
-                        var message = e.notification_message || '';
-                        var targetUrl = e.target_url || '#';
-                        var timeAgo = 'just now';
-
-                        var item = document.createElement('a');
-                        item.href = targetUrl;
-                        item.className = 'notif-link block border-b border-gray-100 px-5 py-3.5 transition-colors bg-[#eef4ff] hover:bg-[#e3edff]';
-                        item.innerHTML =
-                            '<div class="flex items-center gap-2">' +
-                                '<span class="text-sm font-bold text-gray-900">' + escapeHtml(title) + '</span>' +
-                                '<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500 notif-dot-unread"></span>' +
-                            '</div>' +
-                            (message ? '<div class="mt-1 text-xs text-gray-500 line-clamp-2">' + escapeHtml(message) + '</div>' : '') +
-                            '<div class="mt-1 text-[11px] text-gray-400">' + timeAgo + '</div>';
-
-                        list.insertBefore(item, list.firstChild);
-                    }
+            window.Echo.channel('notifications.' + currentUserId)
+                .listen('.notification-created', function (event) {
+                    handleNotification(event);
+                    window.dispatchEvent(new Event('ticket-data-changed'));
                 });
+
+            @if ($isAdmin)
+            window.Echo.channel('admin.notifications')
+                .listen('.notification-created', handleNotification);
+            @endif
+
             return true;
         }
 
@@ -899,22 +915,107 @@
         }
     })();
 
+    // Refresh only the currently visible, server-authorized ticket data.
+    (function () {
+        var timer;
+        var requested = 0;
+        function refreshTicketData() {
+            clearTimeout(timer);
+            var sequence = ++requested;
+            timer = setTimeout(function () {
+                var staffDashboard = document.getElementById('staff-dashboard-content');
+                var staffTickets = document.getElementById('staff-ticket-cards');
+                var adminStats = @json($isAdmin) && document.getElementById('stat-total');
+                if (!staffDashboard && !staffTickets && !adminStats) return;
+                fetch(window.location.href, { cache: 'no-store', headers: { 'Accept': 'text/html' } })
+                    .then(function (response) { if (!response.ok) throw new Error('Ticket refresh failed'); return response.text(); })
+                    .then(function (html) {
+                        if (sequence !== requested) return;
+                        var page = new DOMParser().parseFromString(html, 'text/html');
+                        ['staff-dashboard-content', 'staff-ticket-cards'].forEach(function (id) {
+                            var current = document.getElementById(id);
+                            var next = page.getElementById(id);
+                            if (current && next) current.innerHTML = next.innerHTML;
+                        });
+                        if (staffTickets) {
+                            var search = document.getElementById('search');
+                            if (search) search.dispatchEvent(new Event('input'));
+                        }
+                        if (adminStats) {
+                            var currentRequests = document.getElementById('reassignment-request-table');
+                            var nextRequests = page.getElementById('reassignment-request-table');
+                            if (currentRequests && nextRequests) currentRequests.innerHTML = nextRequests.innerHTML;
+                            ['stat-total', 'stat-pending', 'stat-confirmed', 'stat-in-progress', 'stat-cancelled', 'stat-unassigned'].forEach(function (id) {
+                                var current = document.getElementById(id), next = page.getElementById(id);
+                                if (current && next) current.textContent = next.textContent;
+                            });
+                        }
+                    }).catch(function (error) { console.error(error); });
+            }, 150);
+        }
+        window.addEventListener('ticket-data-changed', refreshTicketData);
+        function bindTicketUpdates() {
+            if (!window.Echo) return false;
+            window.Echo.channel('tickets')
+                .listen('.new-ticket', refreshTicketData)
+                .listen('.ticket-assigned', refreshTicketData)
+                .listen('.ticket-status-updated', refreshTicketData)
+                .listen('.ticket-cancelled', refreshTicketData)
+                .listen('.ticket-soft-deleted', refreshTicketData);
+            return true;
+        }
+        if (!bindTicketUpdates()) {
+            var attempts = 0;
+            var interval = setInterval(function () { if (bindTicketUpdates() || ++attempts > 50) clearInterval(interval); }, 200);
+        }
+    })();
+
     // Echo New Ticket Listener
     (function() {
         var currentUserId = {{ session('user_id', 0) }};
+        var ticketAlerts = @json($systemSettings->ticket_alerts);
+        var alertSound = @json($systemSettings->alert_sound);
+        var audioContext;
+
+        // Browsers require user interaction before audio can be started.
+        document.addEventListener('pointerdown', function () {
+            if (!alertSound || audioContext) return;
+            var AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) {
+                audioContext = new AudioContext();
+                audioContext.resume().catch(function () {});
+            }
+        }, { once: true });
+
+        function playAlert() {
+            if (!alertSound || !audioContext || audioContext.state !== 'running') return;
+            var oscillator = audioContext.createOscillator();
+            var gain = audioContext.createGain();
+            oscillator.connect(gain);
+            gain.connect(audioContext.destination);
+            oscillator.frequency.value = 660;
+            gain.gain.setValueAtTime(0.08, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.2);
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.2);
+        }
 
         function bindEcho() {
             if (typeof window.Echo === 'undefined') return false;
 
             window.Echo.channel('tickets')
                 .listen('.new-ticket', function(e) {
+                    if (!ticketAlerts) return;
                     if (e.submitted_by && e.submitted_by == currentUserId) return;
 
                     var requester = e.requester_type === 'Barangay'
                         ? 'Barangay - ' + (e.requester_name || '-')
                         : 'Office - ' + (e.requester_name || '-');
                     var msg = 'New ticket ' + (e.ticket_ref_num || '') + ' from ' + requester;
-                    showToast('New Ticket', msg, 'info');
+                    var safeMessage = document.createElement('div');
+                    safeMessage.textContent = msg;
+                    showToast('New Ticket', safeMessage.innerHTML, 'info');
+                    playAlert();
                 });
             return true;
         }

@@ -24,6 +24,28 @@ class SubmitRequestControllerTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function test_form_preloads_only_active_dropdown_options_without_secret_keys(): void
+    {
+        $office = Office::factory()->create();
+        $division = Division::factory()->create(['office_id' => $office->office_id, 'status' => 'Active', 'secret_key_hash' => 'private-division-key']);
+        $disabledDivision = Division::factory()->create(['office_id' => $office->office_id, 'status' => 'Disabled']);
+        $category = Category::factory()->create(['color_id' => Color::factory()->create()->color_id]);
+        $priority = PriorityLevel::factory()->create();
+        $issue = Issue::factory()->create(['category_id' => $category->category_id, 'default_priority_level_id' => $priority->priority_level_id, 'status' => 'Active']);
+        $disabledIssue = Issue::factory()->create(['category_id' => $category->category_id, 'default_priority_level_id' => $priority->priority_level_id, 'status' => 'Disabled']);
+
+        $response = $this->get('/submit-request')->assertOk()->assertDontSee('private-division-key');
+        $divisions = $response->viewData('divisions');
+        $issues = $response->viewData('issues');
+
+        $this->assertTrue($divisions->contains('division_id', $division->division_id));
+        $this->assertFalse($divisions->contains('division_id', $disabledDivision->division_id));
+        $this->assertSame(['division_id', 'division_name', 'office_id'], array_keys($divisions->first()->getAttributes()));
+        $this->assertTrue($issues->contains('issue_id', $issue->issue_id));
+        $this->assertFalse($issues->contains('issue_id', $disabledIssue->issue_id));
+        $this->assertSame(['issue_id', 'description', 'category_id'], array_keys($issues->first()->getAttributes()));
+    }
+
     public function test_submit_barangay_requires_all_fields(): void
     {
         $response = $this->postJson('/submit-request/barangay', []);
@@ -31,6 +53,7 @@ class SubmitRequestControllerTest extends TestCase
         $response->assertStatus(422);
         $response->assertJsonValidationErrors([
             'barangay_id',
+            'requesters_name',
             'category_id',
             'issue_id',
             'description',
@@ -51,6 +74,7 @@ class SubmitRequestControllerTest extends TestCase
 
         $response = $this->postJson('/submit-request/barangay', [
             'barangay_id' => $barangay->barangay_id,
+            'requesters_name' => 'Maria Santos',
             'category_id' => $category->category_id,
             'issue_id' => $issue->issue_id,
             'description' => 'Test issue description',
@@ -74,6 +98,7 @@ class SubmitRequestControllerTest extends TestCase
 
         $response = $this->postJson('/submit-request/barangay', [
             'barangay_id' => $barangay->barangay_id,
+            'requesters_name' => 'Maria Santos',
             'category_id' => $category->category_id,
             'issue_id' => $issue->issue_id,
             'description' => 'Test issue description',
@@ -88,6 +113,7 @@ class SubmitRequestControllerTest extends TestCase
             'ticket_ref_num',
         ]);
         $this->assertStringStartsWith('TKT-', $response->json('ticket_ref_num'));
+        $this->assertDatabaseHas('tickets', ['ticket_ref_num' => $response->json('ticket_ref_num'), 'requesters_name' => 'Maria Santos']);
     }
 
     public function test_submit_barangay_creates_requester_if_not_exists(): void
@@ -108,6 +134,7 @@ class SubmitRequestControllerTest extends TestCase
 
         $this->postJson('/submit-request/barangay', [
             'barangay_id' => $barangay->barangay_id,
+            'requesters_name' => 'Maria Santos',
             'category_id' => $category->category_id,
             'issue_id' => $issue->issue_id,
             'description' => 'Test issue description',
@@ -117,6 +144,7 @@ class SubmitRequestControllerTest extends TestCase
         $this->assertDatabaseHas('requesters', [
             'barangay_id' => $barangay->barangay_id,
             'requester_type' => 'Barangay',
+            'requesters_name' => 'Maria Santos',
             'status' => 'Active',
         ]);
     }
@@ -140,6 +168,7 @@ class SubmitRequestControllerTest extends TestCase
 
         $this->postJson('/submit-request/barangay', [
             'barangay_id' => $barangay->barangay_id,
+            'requesters_name' => 'New Name',
             'category_id' => $category->category_id,
             'issue_id' => $issue->issue_id,
             'description' => 'Test issue description',
@@ -148,6 +177,7 @@ class SubmitRequestControllerTest extends TestCase
 
         $finalCount = Requester::where('barangay_id', $barangay->barangay_id)->count();
         $this->assertEquals($initialCount, $finalCount);
+        $this->assertSame('New Name', $existingRequester->fresh()->requesters_name);
     }
 
     public function test_submit_office_requires_all_fields(): void
@@ -157,6 +187,7 @@ class SubmitRequestControllerTest extends TestCase
         $response->assertStatus(422);
         $response->assertJsonValidationErrors([
             'division_id',
+            'requesters_name',
             'category_id',
             'issue_id',
             'description',
@@ -178,6 +209,7 @@ class SubmitRequestControllerTest extends TestCase
 
         $response = $this->postJson('/submit-request/office', [
             'division_id' => $division->division_id,
+            'requesters_name' => 'Ana Cruz',
             'category_id' => $category->category_id,
             'issue_id' => $issue->issue_id,
             'description' => 'Test office issue',
@@ -202,6 +234,7 @@ class SubmitRequestControllerTest extends TestCase
 
         $response = $this->postJson('/submit-request/office', [
             'division_id' => $division->division_id,
+            'requesters_name' => 'Ana Cruz',
             'category_id' => $category->category_id,
             'issue_id' => $issue->issue_id,
             'description' => 'Test office issue',
@@ -216,6 +249,8 @@ class SubmitRequestControllerTest extends TestCase
             'ticket_ref_num',
         ]);
         $this->assertStringStartsWith('TKT-', $response->json('ticket_ref_num'));
+        $this->assertDatabaseHas('tickets', ['ticket_ref_num' => $response->json('ticket_ref_num'), 'requesters_name' => 'Ana Cruz']);
+        $this->assertDatabaseHas('requesters', ['division_id' => $division->division_id, 'requesters_name' => 'Ana Cruz']);
     }
 
     public function test_get_divisions_by_office_returns_json(): void
