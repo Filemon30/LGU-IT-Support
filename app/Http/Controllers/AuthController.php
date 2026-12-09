@@ -52,7 +52,7 @@ class AuthController extends Controller
 
             return back()
                 ->withErrors([
-                    'email' => 'Invalid credentials.',
+                    'email' => 'Invalid email or password.',
                 ])
                 ->onlyInput('email');
         }
@@ -73,6 +73,8 @@ class AuthController extends Controller
         $user->load('role', 'information');
 
         $account->update(['last_login_at' => now()]);
+
+        $request->session()->regenerate();
 
         $role = strtolower($user->role->role_name);
 

@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\Barangay;
 use App\Models\Category;
 use App\Models\Color;
+use App\Models\Division;
 use App\Models\Issue;
+use App\Models\Office;
 use App\Models\PriorityLevel;
 use App\Models\Requester;
 use App\Models\Role;
@@ -65,6 +67,7 @@ class TrackRequestControllerTest extends TestCase
         ]);
         $ticket = Ticket::factory()->pending()->create([
             'requester_id' => $requester->requester_id,
+            'requesters_name' => 'Maria Santos',
             'issue_id' => $issue->issue_id,
             'priority_level_id' => $priority->priority_level_id,
         ]);
@@ -78,9 +81,39 @@ class TrackRequestControllerTest extends TestCase
             'success' => true,
             'ticket' => [
                 'ref_num' => $ticket->ticket_ref_num,
+                'requester_type' => 'Barangay - '.$barangay->barangay_name,
+                'requester_name' => 'Maria Santos',
                 'status' => $ticket->ticket_status,
             ],
         ]);
+    }
+
+    public function test_track_shows_office_division_and_ticket_requester_name(): void
+    {
+        $office = Office::factory()->create(['office_name' => 'City Office']);
+        $division = Division::factory()->create(['office_id' => $office->office_id, 'division_name' => 'IT Division']);
+        $requester = Requester::factory()->create([
+            'requester_type' => 'Office Division',
+            'barangay_id' => null,
+            'division_id' => $division->division_id,
+        ]);
+        $ticket = Ticket::factory()->create(['requester_id' => $requester->requester_id, 'requesters_name' => 'Ana Cruz']);
+
+        $this->postJson('/track-request', ['ref' => $ticket->ticket_ref_num])
+            ->assertOk()
+            ->assertJsonPath('ticket.requester_type', 'City Office')
+            ->assertJsonPath('ticket.is_city_office', true)
+            ->assertJsonPath('ticket.division_name', 'IT Division')
+            ->assertJsonPath('ticket.requester_name', 'Ana Cruz');
+    }
+
+    public function test_track_displays_placeholder_for_older_ticket_without_name(): void
+    {
+        $ticket = Ticket::factory()->create(['requesters_name' => null]);
+
+        $this->postJson('/track-request', ['ref' => $ticket->ticket_ref_num])
+            ->assertOk()
+            ->assertJsonPath('ticket.requester_name', '-');
     }
 
     public function test_track_returns_cancellation_reason_when_cancelled(): void

@@ -296,6 +296,7 @@ CREATE TABLE `requesters` (
   `requester_type` enum('Barangay','Office Division') NOT NULL,
   `barangay_id` int(10) UNSIGNED DEFAULT NULL,
   `division_id` int(10) UNSIGNED DEFAULT NULL,
+  `requesters_name` VARCHAR(250) NOT NULL,
   `status` enum('Active','Disabled') NOT NULL DEFAULT 'Active',
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -352,11 +353,12 @@ CREATE TABLE `tickets` (
   `ticket_id` int(10) UNSIGNED NOT NULL,
   `ticket_ref_num` varchar(50) NOT NULL,
   `requester_id` int(10) UNSIGNED NOT NULL,
+  `requesters_name` varchar(250) DEFAULT NULL,
   `issue_id` int(10) UNSIGNED NOT NULL,
   `description` text NOT NULL,
   `priority_level_id` int(10) UNSIGNED NOT NULL,
   `assigned_to` int(10) UNSIGNED DEFAULT NULL,
-  `ticket_status` enum('Pending','Confirmed','On Progress','Cancelled','Resolved','Request Reassignment','Soft Delete') NOT NULL DEFAULT 'Pending',
+  `ticket_status` enum('Pending','Confirmed','On Progress','On Hold','Cancelled','Resolved','Request Reassignment','Soft Delete') NOT NULL DEFAULT 'Pending',
   `resolved_at` datetime DEFAULT NULL,
   `cancelled_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
@@ -420,8 +422,8 @@ CREATE TABLE `ticket_comments` (
 CREATE TABLE `ticket_status_history` (
   `history_id` int(10) UNSIGNED NOT NULL,
   `ticket_id` int(10) UNSIGNED NOT NULL,
-  `old_status` enum('Pending','Confirmed','On Progress','Cancelled','Resolved','Request Reassignment','Soft Delete') DEFAULT NULL,
-  `new_status` enum('Pending','Confirmed','On Progress','Cancelled','Resolved','Request Reassignment','Soft Delete') NOT NULL,
+  `old_status` enum('Pending','Confirmed','On Progress','On Hold','Cancelled','Resolved','Request Reassignment','Soft Delete') DEFAULT NULL,
+  `new_status` enum('Pending','Confirmed','On Progress','On Hold','Cancelled','Resolved','Request Reassignment','Soft Delete') NOT NULL,
   `changed_by` int(10) UNSIGNED NOT NULL,
   `remarks` text DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp()

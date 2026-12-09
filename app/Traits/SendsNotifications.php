@@ -23,16 +23,25 @@ trait SendsNotifications
         ]);
 
         if ($broadcast) {
-            event(new NotificationCreated(
+            try {
+                event(new NotificationCreated(
                 $userId,
                 $title,
                 $message,
                 $refNum,
                 $targetUrl,
-            ));
+                ));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         }
 
         return $notification;
+    }
+
+    private function notifyUser($userId, $title, $message, $targetUrl = null)
+    {
+        return $this->createNotification($userId, $title, $message, $targetUrl);
     }
 
     private function notifyAllAdmins($title, $message, $excludeUserId = null, $targetUrl = null)
@@ -48,12 +57,16 @@ trait SendsNotifications
             $this->createNotification($userId, $title, $message, $targetUrl, false);
         }
 
-        event(new NotificationCreated(
+        try {
+            event(new NotificationCreated(
             0,
             $title,
             $message,
             'NOTIF-BROADCAST',
             $targetUrl,
-        ));
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 }

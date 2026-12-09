@@ -23,7 +23,9 @@ class NotificationCreated implements ShouldBroadcastNow
     public function broadcastOn(): array
     {
         return [
-            new Channel('notifications'),
+            new Channel($this->userId === 0
+                ? 'admin.notifications'
+                : 'notifications.'.$this->userId),
         ];
     }
 

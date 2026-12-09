@@ -78,6 +78,9 @@ document.getElementById('trackForm').addEventListener('submit', function(e) {
             document.getElementById('result-ref-num').textContent = ticket.ref_num;
             document.getElementById('result-date').textContent = ticket.date_requested;
             document.getElementById('result-requester-type').textContent = ticket.requester_type;
+            document.getElementById('result-requester-type-label').textContent = ticket.is_city_office ? 'City Office' : 'Requester Type';
+            document.getElementById('result-division-row').classList.toggle('hidden', !ticket.is_city_office);
+            document.getElementById('result-division').textContent = ticket.division_name || '-';
             document.getElementById('result-requester-name').textContent = ticket.requester_name;
             document.getElementById('result-category').textContent = ticket.category;
             document.getElementById('result-issue').textContent = ticket.issue;

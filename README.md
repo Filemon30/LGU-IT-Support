@@ -7,6 +7,104 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## LGU IT Support
+
+Laravel 12 / PHP 8.2+ IT support ticketing application using Blade, Tailwind CSS v4,
+Livewire, and custom session authentication. The existing page designs are retained.
+
+### Updating an existing installation
+
+1. Back up the database and keep your existing `.env` and `APP_KEY`.
+2. Install the locked dependencies with `composer install` and `npm ci`.
+3. Run `php artisan migrate` to apply additive schema updates. Do **not** use
+   `migrate:fresh` or re-import the SQL dump over an existing database.
+4. Run `npm run build`, `php artisan config:clear`, and `php artisan view:clear`.
+
+The completion migration adds the nullable `categories.service_id` relationship,
+the `system_settings` table, and additional audit enum values on MySQL. Existing
+requester-name and On Hold migrations are also required. Account passwords, tickets,
+and existing organization data are not reset. An incompatible legacy Laravel users
+table is rejected instead of silently dropped.
+
+### Connected workflows
+
+- Admin and staff profiles display stored email/contact details and allow password
+  changes with current-password verification and confirmation (minimum 8 characters).
+- Admin activity logs show paginated audit records with search, action, and date filters.
+- Staff history shows status changes for currently assigned, non-deleted tickets only.
+- Admin settings persist the browser-title display name, activity-log time zone/date
+  format, and new-ticket pop-up/sound controls. Stored timestamps are unchanged.
+  Sounds require browser interaction, and updated preferences apply on the next page load.
+- Assignments record assignment/status history, accept only active staff, and cannot
+  reopen closed tickets. Public submission checks active keys, organizations, categories,
+  and issue/category membership server-side.
+
+If a page reports that `system_settings` is missing, run `php artisan migrate` against
+the same database configured for the web application. Pages fall back to default
+display preferences until this migration is applied; saving settings requires the table.
+
+### Verification and development
+
+`composer test` runs PHPUnit against SQLite in-memory, not the configured development
+MySQL database. Use `npm run build` to verify frontend assets. Configure Reverb and run
+`php artisan reverb:start` for live broadcasts; without Reverb, ordinary page loads and
+saved ticket actions remain available. Existing seeders contain demonstration accounts:
+do not run them on a populated or production database.
+
+### Docker
+
+The root `Dockerfile` builds PHP 8.3 + Apache with MySQL/SQLite extensions, installs
+production Composer dependencies, and compiles Vite assets using Node 22. Apache serves
+only `public/`; `.env`, database dumps, local uploads, caches, and host dependencies
+are excluded from the build. The controller folder's `admin` / `Admin` casing is
+normalized inside the image for Linux; local source files are unchanged.
+
+With Docker Desktop running, build from the project root:
+
+```powershell
+docker build -t lgu-it-support .
+Copy-Item .env.docker.example .env.docker
+```
+
+Edit `.env.docker` with your database credentials. `host.docker.internal` connects
+to XAMPP/MySQL on the Windows host, **not** to a database inside the container.
+MySQL must allow connections from Docker; use a dedicated, appropriately authorized
+database user. No database is created or imported automatically.
+
+Set `APP_KEY` to your existing application's key when using its database. For a new,
+independent installation only, generate a key and copy the output into `.env.docker`:
+
+```powershell
+docker run --rm lgu-it-support php artisan key:generate --show
+```
+
+Start the app with persistent Laravel storage:
+
+```powershell
+docker run -d --name lgu-it-support -p 8000:80 --env-file .env.docker -v lgu-it-support-storage:/var/www/html/storage lgu-it-support
+```
+
+Open <http://localhost:8000>. To apply pending migrations after backing up the target
+database, run this explicitly; the image never migrates or seeds on startup:
+
+```powershell
+docker exec --user www-data lgu-it-support php artisan migrate --force
+docker logs lgu-it-support
+```
+
+For Linux hosts, add `--add-host=host.docker.internal:host-gateway` to `docker run`
+when connecting to a host database. Do not mount the entire Windows checkout over
+`/var/www/html`, since that hides the built dependencies/assets and Linux casing fix.
+Use HTTPS and `SESSION_SECURE_COOKIE=true` when deploying beyond local HTTP.
+
+This runs the web application only. Queue workers and Reverb must be started separately
+if required. Broadcasting defaults to logs in `.env.docker.example`. For Reverb, configure
+its runtime credentials/host and supply matching **public** Vite settings when building:
+`--build-arg VITE_REVERB_APP_KEY=...`, `VITE_REVERB_HOST`, `VITE_REVERB_PORT`, and
+`VITE_REVERB_SCHEME`. Each value needs its own `--build-arg`; these are baked into the
+browser bundle, so runtime environment changes alone do not update them. Never pass
+database passwords, `APP_KEY`, or `REVERB_APP_SECRET` as build arguments.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

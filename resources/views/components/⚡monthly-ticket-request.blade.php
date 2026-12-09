@@ -3,6 +3,7 @@
 use Livewire\Component;
 use App\Models\Ticket;
 use App\Models\Category;
+use Carbon\Carbon;
 
 new class extends Component
 {
@@ -35,10 +36,69 @@ new class extends Component
         $currentYear = (int) date('Y');
         $currentMonth = (int) date('n');
 
-        $hwId = Category::where('category_name', 'Hardware')->value('category_id');
-        $swId = Category::where('category_name', 'Software')->value('category_id');
-        $netId = Category::where('category_name', 'Network')->value('category_id');
-        $knownIds = array_filter([$hwId, $swId, $netId]);
+        $categoryIds = Category::whereIn('category_name', ['Hardware', 'Software', 'Network'])
+            ->pluck('category_id', 'category_name');
+
+        $hwId = $categoryIds['Hardware'] ?? null;
+        $swId = $categoryIds['Software'] ?? null;
+        $netId = $categoryIds['Network'] ?? null;
+        $knownIds = array_values(array_filter([$hwId, $swId, $netId]));
+
+        $hardwareCounts = array_fill(1, 12, 0);
+        $softwareCounts = array_fill(1, 12, 0);
+        $networkCounts = array_fill(1, 12, 0);
+        $othersCounts = array_fill(1, 12, 0);
+
+        if ($knownIds) {
+            $rows = Ticket::query()
+                ->join('issues', 'tickets.issue_id', '=', 'issues.issue_id')
+                ->join('categories', 'issues.category_id', '=', 'categories.category_id')
+                ->whereBetween('tickets.created_at', [
+                    Carbon::create($this->year, 1, 1)->startOfYear(),
+                    Carbon::create($this->year, 12, 31)->endOfYear(),
+                ])
+                ->selectRaw('DATE(tickets.created_at) as ticket_date, categories.category_id as category_id, COUNT(*) as total')
+                ->groupByRaw('DATE(tickets.created_at), categories.category_id')
+                ->get();
+
+            foreach ($rows as $row) {
+                $month = (int) substr($row->ticket_date, 5, 2);
+
+                if ($month < 1 || $month > 12) {
+                    continue;
+                }
+
+                $categoryId = (int) $row->category_id;
+                $total = (int) $row->total;
+
+                if ($hwId && $categoryId === (int) $hwId) {
+                    $hardwareCounts[$month] += $total;
+                } elseif ($swId && $categoryId === (int) $swId) {
+                    $softwareCounts[$month] += $total;
+                } elseif ($netId && $categoryId === (int) $netId) {
+                    $networkCounts[$month] += $total;
+                } elseif (! in_array($categoryId, $knownIds, true)) {
+                    $othersCounts[$month] += $total;
+                }
+            }
+        } else {
+            $rows = Ticket::query()
+                ->whereBetween('created_at', [
+                    Carbon::create($this->year, 1, 1)->startOfYear(),
+                    Carbon::create($this->year, 12, 31)->endOfYear(),
+                ])
+                ->selectRaw('DATE(created_at) as ticket_date, COUNT(*) as total')
+                ->groupByRaw('DATE(created_at)')
+                ->get();
+
+            foreach ($rows as $row) {
+                $month = (int) substr($row->ticket_date, 5, 2);
+
+                if ($month >= 1 && $month <= 12) {
+                    $othersCounts[$month] += (int) $row->total;
+                }
+            }
+        }
 
         $hardware = [];
         $software = [];
@@ -56,36 +116,10 @@ new class extends Component
                 continue;
             }
 
-            $h = $hwId
-                ? Ticket::where('issue_id', '!=', null)
-                    ->whereHas('issue.category', fn ($q) => $q->where('category_id', $hwId))
-                    ->whereYear('created_at', $this->year)
-                    ->whereMonth('created_at', $i)
-                    ->count()
-                : 0;
-
-            $s = $swId
-                ? Ticket::whereHas('issue.category', fn ($q) => $q->where('category_id', $swId))
-                    ->whereYear('created_at', $this->year)
-                    ->whereMonth('created_at', $i)
-                    ->count()
-                : 0;
-
-            $n = $netId
-                ? Ticket::whereHas('issue.category', fn ($q) => $q->where('category_id', $netId))
-                    ->whereYear('created_at', $this->year)
-                    ->whereMonth('created_at', $i)
-                    ->count()
-                : 0;
-
-            $o = $knownIds
-                ? Ticket::whereHas('issue.category', fn ($q) => $q->whereNotIn('category_id', $knownIds))
-                    ->whereYear('created_at', $this->year)
-                    ->whereMonth('created_at', $i)
-                    ->count()
-                : Ticket::whereYear('created_at', $this->year)
-                    ->whereMonth('created_at', $i)
-                    ->count();
+            $h = $hardwareCounts[$i];
+            $s = $softwareCounts[$i];
+            $n = $networkCounts[$i];
+            $o = $othersCounts[$i];
 
             $hardware[] = $h;
             $software[] = $s;
@@ -109,12 +143,6 @@ new class extends Component
 ?>
 
 <div class="h-full">
-    @assets
-        <script
-            src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"
-        ></script>
-    @endassets
-
     <div class="flex h-full flex-col gap-4 rounded-lg bg-white p-4 shadow-sm">
 
         <div class="flex items-center justify-between gap-3">
@@ -191,6 +219,7 @@ new class extends Component
             );
 
             let chart = null;
+            let chartReadyPending = false;
 
             /**
              * Get the latest chart data from Livewire.
@@ -240,10 +269,20 @@ new class extends Component
 
                 const payload = chartPayload();
 
-                if (
-                    typeof Chart === 'undefined' ||
-                    !payload
-                ) {
+                if (!payload) {
+                    return;
+                }
+
+                if (typeof Chart === 'undefined') {
+                    if (!chartReadyPending && typeof window.whenChartReady === 'function') {
+                        chartReadyPending = true;
+
+                        window.whenChartReady(() => {
+                            chartReadyPending = false;
+                            drawChart();
+                        });
+                    }
+
                     return;
                 }
 

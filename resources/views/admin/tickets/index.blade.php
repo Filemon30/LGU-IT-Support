@@ -223,6 +223,7 @@
                                         data-ticket-id="{{ $ticket->ticket_id }}"
                                         data-ticket-ref="{{ $ticket->ticket_ref_num }}"
                                         data-requester="{{ $ticket->requester->requester_type === 'Barangay' ? 'Barangay - ' . ($ticket->requester->barangay->barangay_name ?? '-') : 'Office (' . ($ticket->requester->division->office->office_name ?? '-') . ') - ' . ($ticket->requester->division->division_name ?? '-') }}"
+                                        data-requesters-name="{{ $ticket->requesters_name ?: '-' }}"
                                         data-priority="{{ $ticket->priority->priority_name ?? '-' }}"
                                         data-status="{{ $ticket->ticket_status }}"
                                         data-description="{{ $ticket->description ?? '-' }}"
@@ -278,6 +279,11 @@
             <div class="flex justify-between py-2 border-b border-gray-200">
                 <span class="text-xs text-gray-500">Requester:</span>
                 <span id="modal-requester" class="text-xs font-semibold text-gray-900"></span>
+            </div>
+
+            <div class="flex justify-between gap-4 py-2 border-b border-gray-200">
+                <span class="text-xs text-gray-500">Requester Name:</span>
+                <span id="modal-requesters-name" class="text-xs font-semibold text-gray-900 text-right break-words"></span>
             </div>
 
             <div class="flex justify-between py-2 border-b border-gray-200">
@@ -538,6 +544,7 @@
                 document.getElementById('modal-date').textContent = btn.getAttribute('data-date') || '-';
                 document.getElementById('modal-ticket-ref').textContent = btn.getAttribute('data-ticket-ref') || '-';
                 document.getElementById('modal-requester').textContent = btn.getAttribute('data-requester') || '-';
+                document.getElementById('modal-requesters-name').textContent = btn.getAttribute('data-requesters-name') || '-';
                 document.getElementById('modal-category').textContent = btn.getAttribute('data-category') || '-';
                 document.getElementById('modal-issue').textContent = btn.getAttribute('data-issue') || '-';
                 var priName = btn.getAttribute('data-priority') || '-';
@@ -626,6 +633,18 @@
                         var emptyRow = tbody.querySelector('td[colspan="6"]');
                         if (emptyRow) { tbody.innerHTML = row; }
                         else { tbody.insertAdjacentHTML('afterbegin', row); }
+
+                        var newButton = tbody.querySelector('[data-modal-open="update-ticket-modal"]');
+                        fetch(window.location.href, { cache: 'no-store' })
+                            .then(function (response) { return response.ok ? response.text() : ''; })
+                            .then(function (html) {
+                                var page = new DOMParser().parseFromString(html, 'text/html');
+                                var match = Array.from(page.querySelectorAll('[data-modal-open="update-ticket-modal"]')).find(function (button) {
+                                    return button.getAttribute('data-ticket-ref') === e.ticket_ref_num;
+                                });
+                                if (match && newButton) newButton.setAttribute('data-requesters-name', match.getAttribute('data-requesters-name') || '-');
+                            })
+                            .catch(function () { /* The name will be available after refreshing the page. */ });
                     })
                     .listen('.ticket-assigned', (e) => {
                         var row = document.querySelector('tr:has([data-ticket-id="' + e.ticket_id + '"])');
@@ -635,6 +654,20 @@
                                 assignCell.innerHTML = '<span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color:rgba(34,197,94,0.10);color:#4ade80;border-color:rgba(34,197,94,0.30)"><i class="ti ti-user text-[0.7rem]"></i><span class="text-[0.7rem]">Assigned</span></span>';
                             }
                         }
+                    })
+                    .listen('.ticket-status-updated', (e) => {
+                        fetch(window.location.href, { cache: 'no-store' })
+                            .then(function (response) { return response.ok ? response.text() : ''; })
+                            .then(function (html) {
+                                var page = new DOMParser().parseFromString(html, 'text/html');
+                                var findRow = function (root) {
+                                    return Array.from(root.querySelectorAll('[data-modal-open="update-ticket-modal"]')).find(function (button) {
+                                        return button.getAttribute('data-ticket-id') === String(e.ticket_id);
+                                    })?.closest('tr');
+                                };
+                                var current = findRow(document), updated = findRow(page);
+                                if (current && updated) current.replaceWith(updated);
+                            }).catch(function (error) { console.error(error); });
                     })
                     .listen('.ticket-soft-deleted', (e) => {
                         var row = document.querySelector('tr:has([data-ticket-id="' + e.ticket_id + '"])');

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Events\NotificationCreated;
 use App\Models\Notification;
 use App\Models\Role;
 use App\Models\User;
@@ -77,7 +78,7 @@ class NotificationControllerTest extends TestCase
             'logged_in' => true,
             'user_id' => $user->user_id,
             'role' => 'admin',
-            'user_name' => $user->information->first_name . ' ' . $user->information->last_name,
+            'user_name' => $user->information->first_name.' '.$user->information->last_name,
             'staff_ref_num' => $user->staff_ref_num,
         ]);
 
@@ -92,7 +93,7 @@ class NotificationControllerTest extends TestCase
             'logged_in' => true,
             'user_id' => $user->user_id,
             'role' => 'staff',
-            'user_name' => $user->information->first_name . ' ' . $user->information->last_name,
+            'user_name' => $user->information->first_name.' '.$user->information->last_name,
             'staff_ref_num' => $user->staff_ref_num,
         ]);
 
@@ -183,6 +184,42 @@ class NotificationControllerTest extends TestCase
             'success',
             'unread_count',
         ]);
+    }
+
+    public function test_notification_broadcasts_on_admin_channel(): void
+    {
+        $event = new NotificationCreated(0, 'Title', 'Message', 'NOTIF-0000000001');
+
+        $this->assertSame('admin.notifications', $event->broadcastOn()[0]->name);
+    }
+
+    public function test_notification_broadcasts_on_user_channel(): void
+    {
+        $event = new NotificationCreated(42, 'Title', 'Message', 'NOTIF-0000000002');
+
+        $this->assertSame('notifications.42', $event->broadcastOn()[0]->name);
+    }
+
+    public function test_admin_layout_listens_to_admin_and_own_notification_channels(): void
+    {
+        $this->actingAsAdmin();
+
+        $response = $this->get('/admin/dashboard');
+
+        $response->assertOk();
+        $response->assertSee("Echo.channel('admin.notifications')", false);
+        $response->assertSee("Echo.channel('notifications.' + currentUserId)", false);
+    }
+
+    public function test_staff_layout_listens_to_own_notification_channel_only(): void
+    {
+        $this->actingAsStaff();
+
+        $response = $this->get('/dashboard');
+
+        $response->assertOk();
+        $response->assertSee("Echo.channel('notifications.' + currentUserId)", false);
+        $response->assertDontSee("Echo.channel('admin.notifications')", false);
     }
 
     public function test_mark_as_read_sets_read_at(): void

@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\BarangayController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DivisionController;
 use App\Http\Controllers\Admin\OfficeController;
+use App\Http\Controllers\Admin\ReportsController;
 use App\Http\Controllers\Admin\ServicesController;
+use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\AuthController;
@@ -12,8 +15,6 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SubmitRequestController;
 use App\Http\Controllers\TrackRequestController;
-
-
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -95,6 +96,12 @@ Route::middleware('session.auth')->group(function () {
             Route::get('/', [PageController::class, 'tickets'])
                 ->name('index');
 
+            Route::post('/{ticket}/status', [PageController::class, 'updateTicketStatus'])
+                ->name('update-status');
+
+            Route::post('/{ticket}/reassignment', [PageController::class, 'requestReassignment'])
+                ->name('request-reassignment');
+
         });
 
     Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])
@@ -112,6 +119,10 @@ Route::middleware('session.auth')->group(function () {
     Route::get('/profile', [PageController::class, 'profile'])
         ->middleware('not.admin')
         ->name('profile');
+
+    Route::post('/profile/password', [AccountController::class, 'updatePassword'])
+        ->middleware(['not.admin', 'throttle:6,1'])
+        ->name('profile.password');
 
     Route::get('/settings', [PageController::class, 'settings'])
         ->middleware('not.admin')
@@ -177,8 +188,15 @@ Route::middleware('session.auth')->group(function () {
             Route::get('/profile', [PageController::class, 'adminProfile'])
                 ->name('profile');
 
+            Route::post('/profile/password', [AccountController::class, 'updatePassword'])
+                ->middleware('throttle:6,1')
+                ->name('profile.password');
+
             Route::get('/settings', [PageController::class, 'adminSettings'])
                 ->name('settings');
+
+            Route::post('/settings', [SettingsController::class, 'update'])
+                ->name('settings.update');
 
             Route::get('/history', [PageController::class, 'adminHistory'])
                 ->name('history');
@@ -268,8 +286,11 @@ Route::middleware('session.auth')->group(function () {
             Route::post('/services/{categoryId}/issues/{issueId}/delete', [ServicesController::class, 'deleteIssue'])
                 ->name('services.delete-issue');
 
-            Route::get('/reports', [PageController::class, 'reports'])
+            Route::get('/reports', [ReportsController::class, 'index'])
                 ->name('reports');
+
+            Route::get('/reports/export', [ReportsController::class, 'export'])
+                ->name('reports.export');
 
         });
 

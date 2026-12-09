@@ -4,6 +4,10 @@
 
 @section('content')
 
+    <script>
+        window.submitRequestOptions = {{ Illuminate\Support\Js::from(['divisions' => $divisions, 'issues' => $issues]) }};
+    </script>
+
     <main class="w-[calc(100%-2rem)] sm:w-[36rem] h-fit px-6 py-6 sm:px-10 sm:py-8 bg-white rounded-xl mx-auto my-4 sm:my-8 shadow-lg border border-gray-200">
         <div class="flex justify-start">
             <a
@@ -121,6 +125,17 @@
             </div>
 
             <div>
+
+                <div class="md:col-span-2">
+                    <x-input_white
+                        class="mb-3"
+                        name="brgy_full_name"
+                        type="text"
+                        placeholder="Full Name"
+                        label="Enter your Full Name"
+                    />
+                    <p id="error-brgy_full_name" class="text-xs text-red-500 mt-1 hidden" role="alert"></p>
+                </div>
 
                 {{-- Description --}}
                 <div class="md:col-span-2">
@@ -242,11 +257,21 @@
                     <p id="error-city_issue" class="text-xs text-red-500 mt-1 hidden"></p>
                 </div>
 
+                <div class="md:col-span-2">
+                    <x-input_white
+                        class="mb-2"
+                        name="city_full_name"
+                        type="text"
+                        placeholder="Full Name"
+                        label="Enter your Full Name"
+                    />
+                    <p id="error-city_full_name" class="text-xs text-red-500 mt-1 hidden" role="alert"></p>
+                </div>
+
                 {{-- Description --}}
                 <div class="md:col-span-2">
                     <label class="inline-flex flex-col mb-1">
                         <h1 class="text-xs font-semibold text-gray-700">Description</h1>
-                        <h1 class="text-xs text-gray-400">Please provide section name to avoid ticket cancellation.</h1>
                     </label>
                     <textarea
                         name="city_description"

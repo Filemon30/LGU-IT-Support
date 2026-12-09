@@ -54,14 +54,13 @@ class TrackRequestController extends Controller
         }
 
         $requesterType = $ticket->requester->requester_type ?? '';
-        $requesterName = '';
+        $requesterOrganization = $requesterType ?: '-';
+        $divisionName = null;
         if ($requesterType === 'Barangay' && $ticket->requester->barangay) {
-            $requesterName = $ticket->requester->barangay->barangay_name;
+            $requesterOrganization = 'Barangay - '.$ticket->requester->barangay->barangay_name;
         } elseif ($requesterType === 'Office Division' && $ticket->requester->division) {
-            $requesterName = $ticket->requester->division->division_name;
-            if ($ticket->requester->division->office) {
-                $requesterName = $ticket->requester->division->office->office_name . ' - ' . $requesterName;
-            }
+            $requesterOrganization = $ticket->requester->division->office->office_name ?? '-';
+            $divisionName = $ticket->requester->division->division_name;
         }
 
         return response()->json([
@@ -69,8 +68,10 @@ class TrackRequestController extends Controller
             'ticket' => [
                 'ref_num' => $ticket->ticket_ref_num,
                 'date_requested' => $ticket->created_at ? $ticket->created_at->format('M d, Y') : '-',
-                'requester_type' => ucfirst(str_replace('_', ' ', $requesterType)),
-                'requester_name' => $requesterName,
+                'requester_type' => $requesterOrganization,
+                'is_city_office' => $requesterType === 'Office Division',
+                'division_name' => $divisionName,
+                'requester_name' => $ticket->requesters_name ?: '-',
                 'category' => $ticket->issue->category->category_name ?? '-',
                 'priority' => $ticket->priority->priority_name ?? '-',
                 'status' => $ticket->ticket_status,
