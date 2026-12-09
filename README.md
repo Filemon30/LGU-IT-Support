@@ -119,9 +119,12 @@ generate HTTPS links, form actions, and route redirects even when the host forwa
 HTTP to Apache. Set `ASSET_URL` to the same public HTTPS origin if configured; do not
 leave example hostnames in either value. Local HTTP development remains unchanged.
 
-This runs the web application only. Queue workers and Reverb must be started separately
-if required. Broadcasting defaults to logs in `.env.docker.example`. For Reverb, configure
-its runtime credentials/host and supply matching **public** Vite settings when building:
+The web image starts Reverb alongside Apache and proxies `/app` (WebSocket) and
+`/apps` (server-side broadcast API) to Reverb on `127.0.0.1:8080`, so the public
+HTTPS port handles real-time traffic without a second service. Configure the runtime
+credentials, and point server-to-server Reverb settings at the container itself
+(`REVERB_HOST=127.0.0.1`, `REVERB_PORT=8080`, `REVERB_SCHEME=http`). Supply matching
+**public** Vite settings when building so browsers connect through the domain:
 `--build-arg VITE_REVERB_APP_KEY=...`, `VITE_REVERB_HOST`, `VITE_REVERB_PORT`, and
 `VITE_REVERB_SCHEME`. Each value needs its own `--build-arg`; these are baked into the
 browser bundle, so runtime environment changes alone do not update them. Never pass
