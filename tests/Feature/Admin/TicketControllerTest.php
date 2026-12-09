@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Events\TicketAssigned;
 use App\Models\Notification;
 use App\Models\Role;
 use App\Models\Ticket;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Models\UserAccount;
 use App\Models\UserInformation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -77,6 +79,8 @@ class TicketControllerTest extends TestCase
 
     public function test_assigning_ticket_notifies_only_the_selected_staff_member(): void
     {
+        Event::fake([TicketAssigned::class]);
+
         $admin = $this->actingAsAdmin();
         $staff = $this->createStaffUser();
         $otherStaff = $this->createStaffUser();
@@ -112,6 +116,34 @@ class TicketControllerTest extends TestCase
 
         $this->assertSame(0, Notification::where('user_id', $otherStaff->user_id)->count());
         $this->assertSame(0, Notification::where('user_id', $admin->user_id)->count());
+
+        Event::assertDispatched(TicketAssigned::class, function (TicketAssigned $event) use ($ticket, $staff) {
+            return $event->ticketId === $ticket->ticket_id
+                && $event->ticketRefNum === $ticket->ticket_ref_num
+                && $event->assignedName === $staff->information->first_name.' '.$staff->information->last_name
+                && $event->ticketStatus === 'Confirmed';
+        });
+    }
+
+    public function test_filtered_rows_keep_status_and_modal_data_for_realtime_refresh(): void
+    {
+        $this->actingAsAdmin();
+
+        $ticket = Ticket::factory()->create([
+            'requesters_name' => 'Maria Santos',
+            'description' => 'Printer is offline',
+        ]);
+
+        $response = $this->postJson('/admin/tickets/filter', []);
+
+        $response->assertOk()->assertJsonPath('success', true);
+
+        $html = $response->json('html');
+
+        $this->assertStringContainsString('data-ticket-status="Pending"', $html);
+        $this->assertStringContainsString('data-requesters-name="Maria Santos"', $html);
+        $this->assertStringContainsString('data-description="Printer is offline"', $html);
+        $this->assertStringContainsString("deleteSingleTicket({$ticket->ticket_id}, 'Pending')", $html);
     }
 
     public function test_non_admin_cannot_assign_tickets(): void
