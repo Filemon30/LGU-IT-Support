@@ -606,7 +606,9 @@
         */
 
         document.addEventListener('DOMContentLoaded', function () {
-            if (window.Echo) {
+            function bindEcho() {
+                if (!window.Echo) return false;
+
                 window.Echo.channel('tickets')
                     .listen('.new-ticket', (e) => {
                         queueTicket(e);
@@ -623,6 +625,16 @@
                     .listen('.ticket-soft-deleted', (e) => {
                         refreshDashboardCounters();
                     });
+
+                return true;
+            }
+
+            if (!bindEcho()) {
+                var tries = 0;
+                var timer = setInterval(function () {
+                    tries++;
+                    if (bindEcho() || tries > 50) clearInterval(timer);
+                }, 200);
             }
         });
     </script>

@@ -251,6 +251,8 @@ class TicketController extends Controller
                 'Pending' => 'orange',
                 'Confirmed' => 'green',
                 'On Progress' => 'yellow',
+                'On Hold' => 'orange',
+                'Request Reassignment' => 'orange',
                 'Resolved' => 'blue',
                 'Cancelled' => 'red',
                 default => 'gray',
@@ -260,6 +262,8 @@ class TicketController extends Controller
                 'Pending' => 'ti ti-clock',
                 'Confirmed' => 'ti ti-circle-check',
                 'On Progress' => 'ti ti-loader',
+                'On Hold' => 'ti ti-player-pause',
+                'Request Reassignment' => 'ti ti-user-share',
                 'Resolved' => 'ti ti-circle-check-filled',
                 'Cancelled' => 'ti ti-circle-x',
                 default => 'ti ti-help-circle',
@@ -320,9 +324,9 @@ class TicketController extends Controller
 
             $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.e($date).'</td>';
             $html .= '<td class="px-4 py-3"><div class="flex items-center gap-1.5">';
-            $html .= '<input type="checkbox" class="ticket-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" data-ticket-id="'.$ticket->ticket_id.'" onchange="updateSelectedCount()" style="display: none;" />';
-            $html .= '<button type="button" class="ticket-action-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Update Ticket" data-modal-open="update-ticket-modal" data-ticket-id="'.$ticket->ticket_id.'" data-ticket-ref="'.e($ticket->ticket_ref_num).'" data-requester="'.e($requesterName).'" data-priority="'.e($ticket->priority->priority_name ?? '-').'" data-status="'.e($ticket->ticket_status).'" data-description="'.e($ticket->description ?? '-').'" data-assigned="'.e($assignedName).'" data-assigned-id="'.($ticket->assigned_to ?? '').'" data-date="'.e($date).'"><i class="ti ti-refresh text-xs text-white"></i></button>';
-            $html .= '<button type="button" class="ticket-action-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-500 hover:bg-red-600 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Delete Ticket" onclick="deleteSingleTicket('.$ticket->ticket_id.')"><i class="ti ti-trash text-xs text-white"></i></button>';
+            $html .= '<input type="checkbox" class="ticket-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" data-ticket-id="'.$ticket->ticket_id.'" data-ticket-status="'.e($ticket->ticket_status).'" onchange="updateSelectedCount()" style="display: none;" />';
+            $html .= '<button type="button" class="ticket-action-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Update Ticket" data-modal-open="update-ticket-modal" data-ticket-id="'.$ticket->ticket_id.'" data-ticket-ref="'.e($ticket->ticket_ref_num).'" data-requester="'.e($requesterName).'" data-requesters-name="'.e($ticket->requesters_name ?: '-').'" data-priority="'.e($ticket->priority->priority_name ?? '-').'" data-status="'.e($ticket->ticket_status).'" data-description="'.e($ticket->description ?? '-').'" data-issue="'.e($ticket->issue->description ?? '-').'" data-category="'.e($ticket->issue->category->category_name ?? '-').'" data-assigned="'.e($assignedName).'" data-assigned-id="'.($ticket->assigned_to ?? '').'" data-date="'.e($date).'"><i class="ti ti-refresh text-xs text-white"></i></button>';
+            $html .= '<button type="button" class="ticket-action-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-500 hover:bg-red-600 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Delete Ticket" onclick="deleteSingleTicket('.$ticket->ticket_id.', \''.e($ticket->ticket_status).'\')"><i class="ti ti-trash text-xs text-white"></i></button>';
             $html .= '</div></td>';
             $html .= '</tr>';
         }

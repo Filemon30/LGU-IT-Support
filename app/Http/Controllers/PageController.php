@@ -198,10 +198,11 @@ class PageController extends Controller
 
         try {
             event(new TicketStatusUpdated($record->ticket_id, $record->ticket_status));
-            $this->notifyAllAdmins('Reassignment Requested', 'Reassignment requested for ticket '.$record->ticket_ref_num.'.', null, route('admin.tickets.index', ['search' => $record->ticket_ref_num]));
         } catch (\Throwable $exception) {
             report($exception);
         }
+
+        $this->notifyAllAdmins('Reassignment Requested', 'Reassignment requested for ticket '.$record->ticket_ref_num.'.', null, route('admin.tickets.index', ['search' => $record->ticket_ref_num]));
 
         return response()->json(['success' => true, 'message' => 'Reassignment requested successfully.']);
     }

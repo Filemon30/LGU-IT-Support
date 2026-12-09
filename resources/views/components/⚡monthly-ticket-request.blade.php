@@ -548,14 +548,39 @@ new class extends Component
             /**
              * Reverb real-time update.
              */
-            if (window.Echo) {
-                window.Echo.channel('tickets')
-                    .listen('.new-ticket', (e) => {
-                        $wire.$refresh().then(() => {
+            var chartRefreshTimer;
+
+            function refreshTicketChart() {
+                clearTimeout(chartRefreshTimer);
+                chartRefreshTimer = setTimeout(function () {
+                    $wire.$refresh().then(function () {
+                        updateResetVisibility();
                         drawChart();
                     });
+                }, 150);
+            }
 
-                    });
+            function bindTicketChartEcho() {
+                if (!window.Echo) return false;
+                if ($wire.$el.dataset.ticketChartEchoBound === '1') return true;
+
+                $wire.$el.dataset.ticketChartEchoBound = '1';
+
+                window.Echo.channel('tickets')
+                    .listen('.new-ticket', refreshTicketChart)
+                    .listen('.ticket-assigned', refreshTicketChart)
+                    .listen('.ticket-status-updated', refreshTicketChart)
+                    .listen('.ticket-cancelled', refreshTicketChart)
+                    .listen('.ticket-soft-deleted', refreshTicketChart);
+
+                return true;
+            }
+
+            if (!bindTicketChartEcho()) {
+                var chartEchoTries = 0;
+                var chartEchoTimer = setInterval(function () {
+                    if (bindTicketChartEcho() || ++chartEchoTries > 50) clearInterval(chartEchoTimer);
+                }, 200);
             }
         </script>
     @endscript

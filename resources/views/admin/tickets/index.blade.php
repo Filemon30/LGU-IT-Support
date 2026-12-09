@@ -58,7 +58,7 @@
                         name="status_filter"
                         placeholder="All Status"
                         size="sm"
-                        :options="['Pending' => 'Pending', 'Confirmed' => 'Confirmed', 'On Progress' => 'On Progress', 'Resolved' => 'Resolved', 'Cancelled' => 'Cancelled']"
+                        :options="['Pending' => 'Pending', 'Confirmed' => 'Confirmed', 'On Progress' => 'On Progress', 'On Hold' => 'On Hold', 'Request Reassignment' => 'Request Reassignment', 'Resolved' => 'Resolved', 'Cancelled' => 'Cancelled']"
                     />
                     <x-dropdown
                         name="priority_filter"
@@ -160,6 +160,8 @@
                                 'Pending' => 'orange',
                                 'Confirmed' => 'green',
                                 'On Progress' => 'yellow',
+                                'On Hold' => 'orange',
+                                'Request Reassignment' => 'orange',
                                 'Resolved' => 'blue',
                                 'Cancelled' => 'red',
                                 default => 'gray',
@@ -169,6 +171,8 @@
                                 'Pending' => 'ti ti-clock',
                                 'Confirmed' => 'ti ti-circle-check',
                                 'On Progress' => 'ti ti-loader',
+                                'On Hold' => 'ti ti-player-pause',
+                                'Request Reassignment' => 'ti ti-user-share',
                                 'Resolved' => 'ti ti-circle-check-filled',
                                 'Cancelled' => 'ti ti-circle-x',
                                 default => 'ti ti-help-circle',
@@ -500,11 +504,6 @@
 
     <script>
         (function () {
-            function badgeInline(label, colorKey, map) {
-                var c = map[colorKey] || map['gray'];
-                return '<span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color:rgba(' + c.bg + ',0.10);color:' + c.c + ';border-color:rgba(' + c.bg + ',0.30)"><i class="' + c.ic + ' text-[0.7rem]"></i><span class="text-[0.7rem]">' + label + '</span></span>';
-            }
-
             var pColorKey = {
                 critical: 'red',
                 high: 'orange',
@@ -524,6 +523,8 @@
                 Pending: 'orange',
                 Confirmed: 'green',
                 'On Progress': 'yellow',
+                'On Hold': 'orange',
+                'Request Reassignment': 'reassign',
                 Resolved: 'blue',
                 Cancelled: 'red'
             };
@@ -534,6 +535,7 @@
                 yellow: { bg: '234,179,8', c: '#facc15', ic: 'ti ti-loader' },
                 blue: { bg: '59,130,246', c: '#60a5fa', ic: 'ti ti-clipboard-check' },
                 red: { bg: '239,68,68', c: '#f87171', ic: 'ti ti-circle-x' },
+                reassign: { bg: '249,115,22', c: '#fb923c', ic: 'ti ti-user-share' },
                 gray: { bg: '107,114,128', c: '#9ca3af', ic: 'ti ti-help-circle' }
             };
 
@@ -602,77 +604,11 @@
                 if (!window.Echo) return false;
 
                 window.Echo.channel('tickets')
-                    .listen('.new-ticket', (e) => {
-                        var requesterName = e.requester_type === 'Barangay'
-                            ? 'Barangay - ' + (e.requester_name || '-')
-                            : 'Office (' + (e.office_name || '-') + ') - ' + (e.division_name || e.requester_name || '-');
-
-                        var date = new Date(e.created_at.replace(' ', 'T') + 'Z');
-                        var opts = { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hour12: true };
-                        var timeStr = date.toLocaleTimeString('en-US', opts);
-                        var dateStr = (date.getMonth() + 1).toString().padStart(2, '0') + '/' + date.getDate().toString().padStart(2, '0') + '/' + date.getFullYear();
-                        var formattedDate = dateStr + ' ' + timeStr;
-
-                        var pKey = pColorKey[(e.priority_name || '').toLowerCase()] || 'gray';
-                        var sKey = sColorKey[e.ticket_status] || 'gray';
-
-                        var row = '<tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">' +
-                            '<td class="whitespace-nowrap px-4 py-3 text-gray-900">' + e.ticket_ref_num + '</td>' +
-                            '<td class="whitespace-nowrap px-4 py-3 text-gray-900">' + requesterName + '</td>' +
-                            '<td class="whitespace-nowrap px-4 py-3">' + badgeInline(e.priority_name || '-', pKey, pMap) + '</td>' +
-                            '<td class="whitespace-nowrap px-4 py-3">' + badgeInline(e.ticket_status, sKey, sMap) + '</td>' +
-                            '<td class="whitespace-nowrap px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color:rgba(107,114,128,0.10);color:#9ca3af;border-color:rgba(107,114,128,0.30)"><i class="ti ti-user-off text-[0.7rem]"></i><span class="text-[0.7rem]">Unassigned</span></span></td>' +
-                            '<td class="whitespace-nowrap px-4 py-3 text-gray-900">' + formattedDate + '</td>' +
-                            '<td class="px-4 py-3"><div class="flex items-center gap-1.5">' +
-                            '<input type="checkbox" class="ticket-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" data-ticket-id="' + e.ticket_id + '" data-ticket-status="' + e.ticket_status + '" onchange="updateSelectedCount()" style="display: none;" />' +
-                            '<button type="button" class="ticket-action-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Update Ticket" data-modal-open="update-ticket-modal" data-ticket-id="' + e.ticket_id + '" data-ticket-ref="' + e.ticket_ref_num + '" data-requester="' + requesterName + '" data-priority="' + (e.priority_name || '-') + '" data-status="' + e.ticket_status + '" data-description="' + (e.description || '-') + '" data-issue="' + (e.description || '-') + '" data-category="' + (e.category_name || '-') + '" data-assigned="Unassigned" data-assigned-id="" data-date="' + formattedDate + '"><i class="ti ti-refresh text-xs text-white"></i></button>' +
-                            '<button type="button" class="ticket-action-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-500 hover:bg-red-600 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Delete Ticket" onclick="deleteSingleTicket(' + e.ticket_id + ', \'' + e.ticket_status + '\')"><i class="ti ti-trash text-xs text-white"></i></button>' +
-                            '</div></td></tr>';
-
-                        var tbody = document.querySelector('table tbody');
-                        var emptyRow = tbody.querySelector('td[colspan="6"]');
-                        if (emptyRow) { tbody.innerHTML = row; }
-                        else { tbody.insertAdjacentHTML('afterbegin', row); }
-
-                        var newButton = tbody.querySelector('[data-modal-open="update-ticket-modal"]');
-                        fetch(window.location.href, { cache: 'no-store' })
-                            .then(function (response) { return response.ok ? response.text() : ''; })
-                            .then(function (html) {
-                                var page = new DOMParser().parseFromString(html, 'text/html');
-                                var match = Array.from(page.querySelectorAll('[data-modal-open="update-ticket-modal"]')).find(function (button) {
-                                    return button.getAttribute('data-ticket-ref') === e.ticket_ref_num;
-                                });
-                                if (match && newButton) newButton.setAttribute('data-requesters-name', match.getAttribute('data-requesters-name') || '-');
-                            })
-                            .catch(function () { /* The name will be available after refreshing the page. */ });
-                    })
-                    .listen('.ticket-assigned', (e) => {
-                        var row = document.querySelector('tr:has([data-ticket-id="' + e.ticket_id + '"])');
-                        if (row) {
-                            var assignCell = row.querySelectorAll('td')[4];
-                            if (assignCell) {
-                                assignCell.innerHTML = '<span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color:rgba(34,197,94,0.10);color:#4ade80;border-color:rgba(34,197,94,0.30)"><i class="ti ti-user text-[0.7rem]"></i><span class="text-[0.7rem]">Assigned</span></span>';
-                            }
-                        }
-                    })
-                    .listen('.ticket-status-updated', (e) => {
-                        fetch(window.location.href, { cache: 'no-store' })
-                            .then(function (response) { return response.ok ? response.text() : ''; })
-                            .then(function (html) {
-                                var page = new DOMParser().parseFromString(html, 'text/html');
-                                var findRow = function (root) {
-                                    return Array.from(root.querySelectorAll('[data-modal-open="update-ticket-modal"]')).find(function (button) {
-                                        return button.getAttribute('data-ticket-id') === String(e.ticket_id);
-                                    })?.closest('tr');
-                                };
-                                var current = findRow(document), updated = findRow(page);
-                                if (current && updated) current.replaceWith(updated);
-                            }).catch(function (error) { console.error(error); });
-                    })
-                    .listen('.ticket-soft-deleted', (e) => {
-                        var row = document.querySelector('tr:has([data-ticket-id="' + e.ticket_id + '"])');
-                        if (row) row.remove();
-                    });
+                    .listen('.new-ticket', refreshTicketTable)
+                    .listen('.ticket-assigned', refreshTicketTable)
+                    .listen('.ticket-status-updated', refreshTicketTable)
+                    .listen('.ticket-cancelled', refreshTicketTable)
+                    .listen('.ticket-soft-deleted', refreshTicketTable);
 
                 return true;
             }
@@ -834,6 +770,15 @@
             document.getElementById('delete-confirm-modal').classList.add('flex');
         });
 
+        var ticketTableRefreshTimer;
+
+        // Re-render the table through the same endpoint used by the filters so
+        // active search/filter choices and empty states stay correct.
+        function refreshTicketTable() {
+            clearTimeout(ticketTableRefreshTimer);
+            ticketTableRefreshTimer = setTimeout(filterTickets, 150);
+        }
+
         function filterTickets() {
             var searchInput = document.querySelector('[name="search"]');
             var assignedInput = document.querySelector('[name="assigned_filter"]');
@@ -864,6 +809,13 @@
                 if (data.success) {
                     var tbody = document.querySelector('table tbody');
                     tbody.innerHTML = data.html;
+
+                    if (selectMode) {
+                        document.querySelectorAll('.ticket-checkbox').forEach(function(cb) { cb.style.display = ''; });
+                        document.querySelectorAll('.ticket-action-btn').forEach(function(btn) { btn.style.display = 'none'; });
+                    }
+
+                    updateSelectedCount();
                 }
             })
             .catch(function(error) {

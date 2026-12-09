@@ -750,27 +750,39 @@ new class extends Component
             |--------------------------------------------------------------------------
             */
 
-            if (window.Echo) {
+            var chartRefreshTimer;
 
-                window.Echo
-                    .channel('tickets')
-                    .listen(
-                        '.new-ticket',
-                        (event) => {
+            function refreshTicketChart() {
+                clearTimeout(chartRefreshTimer);
+                chartRefreshTimer = setTimeout(function () {
+                    $wire.$refresh().then(function () {
+                        updateResetVisibility();
+                        drawChart();
+                    });
+                }, 150);
+            }
 
-                            $wire
-                                .$refresh()
-                                .then(() => {
+            function bindTicketChartEcho() {
+                if (!window.Echo) return false;
+                if ($wire.$el.dataset.ticketChartEchoBound === '1') return true;
 
-                                    updateResetVisibility();
+                $wire.$el.dataset.ticketChartEchoBound = '1';
 
-                                    drawChart();
+                window.Echo.channel('tickets')
+                    .listen('.new-ticket', refreshTicketChart)
+                    .listen('.ticket-assigned', refreshTicketChart)
+                    .listen('.ticket-status-updated', refreshTicketChart)
+                    .listen('.ticket-cancelled', refreshTicketChart)
+                    .listen('.ticket-soft-deleted', refreshTicketChart);
 
-                                });
+                return true;
+            }
 
-                        }
-                    );
-
+            if (!bindTicketChartEcho()) {
+                var chartEchoTries = 0;
+                var chartEchoTimer = setInterval(function () {
+                    if (bindTicketChartEcho() || ++chartEchoTries > 50) clearInterval(chartEchoTimer);
+                }, 200);
             }
 
         </script>
