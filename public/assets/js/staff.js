@@ -93,6 +93,14 @@ document.addEventListener('change', function (event) {
     if (errorEl) errorEl.remove();
 });
 
+document.addEventListener('input', function (event) {
+    const input = event.target;
+
+    if (input.id === 'last' && input.closest('#info-staff-modal')) {
+        fillStaffEmailFromLastName();
+    }
+});
+
 document.addEventListener('click', function (event) {
     const summary = event.target.closest('details[data-dropdown] summary');
     if (!summary) return;
@@ -241,7 +249,34 @@ function getFormData(modalId) {
     return data;
 }
 
+function fillStaffEmailFromLastName() {
+    const lastInput = document.querySelector('#info-staff-modal [name="last"]');
+    const emailInput = document.querySelector('#account-staff-modal [name="email"]');
+
+    if (!lastInput || !emailInput) return;
+
+    const lastName = lastInput.value.trim();
+
+    if (!lastName) {
+        return;
+    }
+
+    const normalized =
+        lastName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '')
+            .trim();
+
+    if (!normalized || emailInput.value.trim()) {
+        return;
+    }
+
+    emailInput.value = normalized + '@biringancity.gov.ph';
+}
+
 function validateAndProceedInfo() {
+    fillStaffEmailFromLastName();
+
     const data = getFormData('info-staff-modal');
 
     clearErrors('info-staff-modal');
@@ -765,6 +800,13 @@ function submitUpdateStaff() {
 }
 
 function searchStaff() {
+    // Do not run staff search on the staff information page.
+    // That page renders its own ticket table; running search here would
+    // overwrite it with staff list HTML.
+    if (window.location.pathname.includes('/staff/staff_information')) {
+        return;
+    }
+
     const searchInput = document.querySelector('[name="search"]');
     const search = searchInput ? searchInput.value : '';
 

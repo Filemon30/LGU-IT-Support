@@ -30,6 +30,15 @@ table is rejected instead of silently dropped.
 
 - Admin and staff profiles display stored email/contact details and allow password
   changes with current-password verification and confirmation (minimum 8 characters).
+- New staff must be at least 18 years old on the day they are added. The information
+  step and final save both enforce this; suffix remains optional with Jr., Sr., II,
+  III, IV, and V choices in the form. Contact numbers must contain exactly 11 digits
+  and remain stored as VARCHAR text, preserving leading zeroes.
+- Staff recycle-bin entries expire after 30 days. Remaining days are red at 10 days
+  or fewer. Opening/searching the recycle bin or attempting restoration cleans up
+  expired accounts and their personal/account details while retaining tickets,
+  attachments, comments, knowledge-base articles, and audit history with NULL user
+  references. Apply the new history migration before using this cleanup.
 - Admin activity logs show paginated audit records with search, action, and date filters.
 - Staff history shows status changes for currently assigned, non-deleted tickets only.
 - Admin settings persist the browser-title display name, activity-log time zone/date
@@ -50,6 +59,13 @@ MySQL database. Use `npm run build` to verify frontend assets. Configure Reverb 
 `php artisan reverb:start` for live broadcasts; without Reverb, ordinary page loads and
 saved ticket actions remain available. Existing seeders contain demonstration accounts:
 do not run them on a populated or production database.
+
+For unattended staff expiry cleanup, run Laravel's scheduler every minute:
+`php artisan schedule:run` (cron/Task Scheduler), or keep `php artisan schedule:work`
+running as a separate process. It schedules `staff:purge-expired`; that command can
+also be run manually after backing up the target database. The Docker web process
+does not start the scheduler. On Render Free without a separate scheduler, cleanup
+occurs on recycle-bin access/search or restoration rather than while the app sleeps.
 
 ### Docker
 
