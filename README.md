@@ -97,6 +97,12 @@ when connecting to a host database. Do not mount the entire Windows checkout ove
 `/var/www/html`, since that hides the built dependencies/assets and Linux casing fix.
 Use HTTPS and `SESSION_SECURE_COOKIE=true` when deploying beyond local HTTP.
 
+For Render or another TLS-terminating host, set `APP_ENV=production` and `APP_URL`
+to the actual public `https://` URL. Production installations with an HTTPS `APP_URL`
+generate HTTPS links, form actions, and route redirects even when the host forwards
+HTTP to Apache. Set `ASSET_URL` to the same public HTTPS origin if configured; do not
+leave example hostnames in either value. Local HTTP development remains unchanged.
+
 This runs the web application only. Queue workers and Reverb must be started separately
 if required. Broadcasting defaults to logs in `.env.docker.example`. For Reverb, configure
 its runtime credentials/host and supply matching **public** Vite settings when building:
