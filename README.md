@@ -29,6 +29,36 @@ must share the application database, the session store, the application key,
 and a rate-limit cache such as `CACHE_STORE=database`. Use HTTPS and
 `SESSION_SECURE_COOKIE=true` in production.
 
+### Automatic tab and browser sign-out
+
+Authenticated pages send a lightweight heartbeat every 30 seconds and notify
+the server when their last application tab is closing. The tab registry is
+stored in the authenticated session, so closing one of several tabs leaves the
+session active. A closure starts a short grace period; any refresh,
+navigation, form post, or heartbeat from the session cancels it. When the grace
+period ends without a request, the server releases the account and destroys
+the session. If the browser cannot deliver a closure notification (crash,
+forced kill, offline), the heartbeat expiration is the fallback.
+
+Configuration values are in seconds:
+
+```dotenv
+SESSION_EXPIRE_ON_CLOSE=true
+SESSION_LIFECYCLE_ENABLED=true
+SESSION_HEARTBEAT_INTERVAL=30
+SESSION_HEARTBEAT_EXPIRATION=300
+SESSION_TAB_STALE_AFTER=120
+SESSION_CLOSE_GRACE=15
+```
+
+Keep `SESSION_EXPIRE_ON_CLOSE=true` so the session cookie is not persisted
+after a full browser close. `SESSION_LIFECYCLE_ENABLED=false` disables only the
+tab/heartbeat layer and leaves the normal session lifetime in effect.
+`SESSION_HEARTBEAT_EXPIRATION=0` keeps the tab layer for graceful closures but
+disables the inactivity fallback. Browsers throttle background timers and may
+restore session cookies after a crash; server-side expiry and the existing
+single-session rule remain the final authority.
+
 ### Updating an existing installation
 
 1. Back up the database and keep your existing `.env` and `APP_KEY`.

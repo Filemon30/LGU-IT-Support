@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BrowserSession;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,6 +32,7 @@ class UserAccount extends Model
 
     protected $casts = [
         'last_login_at' => 'datetime',
+        'active_session_last_activity' => 'integer',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -52,13 +54,29 @@ class UserAccount extends Model
 
     public static function sessionCutoff(int $timestamp): int
     {
-        return $timestamp - (60 * config('session.lifetime'));
+        $cutoff = $timestamp - (60 * (int) config('session.lifetime'));
+
+        // A browser that stops sending heartbeats is treated as closed before
+        // the normal session lifetime ends. Any tab that stays open keeps the
+        // shared activity timestamp fresh.
+        $expiration = BrowserSession::expiration();
+
+        if (BrowserSession::enabled() && $expiration > 0) {
+            $cutoff = max($cutoff, $timestamp - $expiration);
+        }
+
+        return $cutoff;
+    }
+
+    public static function confirmationCutoff(CarbonInterface $now): CarbonInterface
+    {
+        return $now->copy()->subSeconds(min(self::SIGN_IN_CONFIRMATION_SECONDS, (int) config('session.lifetime') * 60));
     }
 
     public function scopeWithActiveSession(Builder $query, CarbonInterface $now): Builder
     {
         $cutoff = self::sessionCutoff($now->timestamp);
-        $confirmationCutoff = $now->copy()->subSeconds(min(self::SIGN_IN_CONFIRMATION_SECONDS, config('session.lifetime') * 60));
+        $confirmationCutoff = self::confirmationCutoff($now);
 
         return $query->whereNotNull('active_session_hash')
             ->where(fn (Builder $session) => $session

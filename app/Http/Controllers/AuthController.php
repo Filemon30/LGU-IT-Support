@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\UserAccount;
+use App\Support\BrowserSession;
 use App\Traits\LogsTransactions;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Database\QueryException;
@@ -110,17 +111,28 @@ class AuthController extends Controller
             ->where('password_hash', $account->password_hash)
             ->whereHas('user', fn ($query) => $query->whereKey($user->getKey())->where('status', 'Active'));
 
-        $claimed = DB::transaction(function () use ($eligibleAccount, $user, $request, $token, $now) {
+        // A tab closure reported after the grace period frees the account even
+        // though the old server-side session row has not been touched yet.
+        $closedAt = BrowserSession::closingStartedAt($account->getKey());
+        $mayReplaceClosingSession = $closedAt !== null
+            && $now->timestamp - $closedAt >= BrowserSession::closeGrace();
+
+        $claimed = DB::transaction(function () use ($eligibleAccount, $user, $account, $request, $token, $now, $mayReplaceClosingSession) {
             // The single conditional write arbitrates concurrent sign-ins across devices.
-            $claimed = (clone $eligibleAccount)
-                ->whereNot(fn ($query) => $query->withActiveSession($now))
-                ->update([
-                    'active_session_hash' => UserAccount::sessionHash($token, $request),
-                    'active_session_last_activity' => null,
-                    'last_login_at' => $now,
-                ]);
+            $eligible = clone $eligibleAccount;
+
+            if (! $mayReplaceClosingSession) {
+                $eligible->whereNot(fn ($query) => $query->withActiveSession($now));
+            }
+
+            $claimed = $eligible->update([
+                'active_session_hash' => UserAccount::sessionHash($token, $request),
+                'active_session_last_activity' => null,
+                'last_login_at' => $now,
+            ]);
 
             if ($claimed) {
+                BrowserSession::forgetClosing($account->getKey());
                 $this->logTransaction('User Login', 'User', $user->user_id, 'Signed in.', handledBy: $user->user_id);
             }
 
@@ -170,6 +182,8 @@ class AuthController extends Controller
             'active_session_hash' => null,
             'active_session_last_activity' => null,
         ]);
+
+        BrowserSession::forgetClosing($session->get('user_acc_id'));
 
         // Only the account's current browser can destroy its stored session.
         $session->flush();
