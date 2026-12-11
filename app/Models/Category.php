@@ -23,6 +23,8 @@ class Category extends Model
         'service_id',
         'category_name',
         'description',
+        'icon',
+        'color_id',
         'status',
     ];
 
@@ -31,14 +33,19 @@ class Category extends Model
         'updated_at' => 'datetime',
     ];
 
-    public function service(): BelongsTo
+    public function color(): BelongsTo
     {
-        return $this->belongsTo(Service::class, 'service_id', 'service_id');
+        return $this->belongsTo(Color::class, 'color_id', 'color_id');
     }
 
     public function issues(): HasMany
     {
         return $this->hasMany(Issue::class, 'category_id', 'category_id');
+    }
+
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(Service::class, 'service_id', 'service_id');
     }
 
     public function knowledgeBase(): HasMany

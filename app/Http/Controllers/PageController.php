@@ -2,19 +2,25 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\TicketStatusUpdated;
+use App\Models\AdminTransaction;
 use App\Models\Barangay;
 use App\Models\Office;
-use App\Models\PriorityLevel;
 use App\Models\Role;
+use App\Models\SystemSetting;
 use App\Models\Ticket;
-use App\Models\TicketAssignment;
+use App\Models\TicketStatusHistory;
 use App\Models\User;
+use App\Traits\SendsNotifications;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PageController extends Controller
 {
+    use SendsNotifications;
+
     /**
      * Landing page.
      */
@@ -24,41 +30,222 @@ class PageController extends Controller
     }
 
     /**
-     * Client dashboard (staff / barangay).
+     * Client dashboard.
      */
     public function dashboard()
     {
-        $role = session('role', 'staff');
+        $userId = (int) session('user_id');
 
-        $view = $role === 'barangay'
-            ? 'clients.dashboards.barangay'
-            : 'clients.dashboards.staff';
+        $assignedTickets = Ticket::query()
+            ->where('assigned_to', $userId)
+            ->where('ticket_status', '!=', 'Soft Delete');
 
-        return $this->ajaxView($view);
+        $statusCounts = (clone $assignedTickets)
+            ->select('ticket_status', DB::raw('count(*) as total'))
+            ->groupBy('ticket_status')
+            ->pluck('total', 'ticket_status');
+
+        $priorityCounts = (clone $assignedTickets)
+            ->join('priority_levels', 'tickets.priority_level_id', '=', 'priority_levels.priority_level_id')
+            ->select('priority_levels.priority_name', DB::raw('count(*) as total'))
+            ->groupBy('priority_levels.priority_name')
+            ->pluck('total', 'priority_name');
+
+        $pendingCount = (int) ($statusCounts['Pending'] ?? 0) + (int) ($statusCounts['Request Reassignment'] ?? 0);
+        $confirmedCount = (int) ($statusCounts['Confirmed'] ?? 0);
+        $inProgressCount = (int) ($statusCounts['On Progress'] ?? 0);
+        $resolvedCount = (int) ($statusCounts['Resolved'] ?? 0);
+
+        $totalTickets = (int) $statusCounts->sum();
+        $openTickets = $pendingCount + $confirmedCount + $inProgressCount + (int) ($statusCounts['On Hold'] ?? 0);
+
+        $priorityCount = fn (string $name): int => (int) ($priorityCounts[$name] ?? 0);
+
+        $priorityBreakdown = [
+            ['label' => 'Critical', 'count' => $priorityCount('Critical'), 'color' => '#dc2626'],
+            ['label' => 'High', 'count' => $priorityCount('High'), 'color' => '#f97316'],
+            ['label' => 'Medium', 'count' => $priorityCount('Medium'), 'color' => '#eab308'],
+            ['label' => 'Low', 'count' => $priorityCount('Low'), 'color' => '#22c55e'],
+        ];
+
+        $statusBreakdown = [
+            ['label' => 'Pending', 'count' => $pendingCount + $confirmedCount, 'color' => '#f97316'],
+            ['label' => 'On Progress', 'count' => $inProgressCount, 'color' => '#eab308'],
+            ['label' => 'On Hold', 'count' => (int) ($statusCounts['On Hold'] ?? 0), 'color' => '#f97316'],
+            ['label' => 'Resolved', 'count' => $resolvedCount, 'color' => '#3b82f6'],
+            ['label' => 'Cancelled', 'count' => (int) ($statusCounts['Cancelled'] ?? 0), 'color' => '#ef4444'],
+        ];
+
+        $recentTickets = (clone $assignedTickets)
+            ->with([
+                'requester.barangay',
+                'requester.division.office',
+                'issue.category',
+                'priority',
+            ])
+            ->latest('created_at')
+            ->limit(8)
+            ->get()
+            ->map(fn (Ticket $ticket) => [
+                'ticket_ref_num' => $ticket->ticket_ref_num,
+                'requester_name' => $this->requesterName($ticket),
+                'category_name' => $ticket->issue?->category?->category_name ?? 'Uncategorized',
+                'priority_name' => $ticket->priority?->priority_name ?? 'Unspecified',
+                'ticket_status' => $ticket->ticket_status,
+                'created_at' => $ticket->created_at,
+            ]);
+
+        return $this->ajaxView('clients.dashboards.staff', [
+            'totalTickets' => $totalTickets,
+            'openTickets' => $openTickets,
+            'onHoldCount' => (int) ($statusCounts['On Hold'] ?? 0),
+            'inProgressCount' => $inProgressCount,
+            'resolvedCount' => $resolvedCount,
+            'criticalCount' => $priorityCount('Critical'),
+            'highCount' => $priorityCount('High'),
+            'priorityBreakdown' => $priorityBreakdown,
+            'statusBreakdown' => $statusBreakdown,
+            'recentTickets' => $recentTickets,
+        ]);
     }
 
     /**
      * Client tickets.
      */
-    public function tickets()
+    public function tickets(Request $request)
     {
-        return $this->ajaxView('clients.tickets.index');
+        $userId = (int) session('user_id');
+        $search = trim((string) ($request->validate(['search' => 'nullable|string|max:200'])['search'] ?? ''));
+
+        $query = Ticket::with([
+            'requester.barangay',
+            'requester.division.office',
+            'issue.category',
+            'priority',
+        ])
+            ->where('assigned_to', $userId)
+            ->where('tickets.ticket_status', '!=', 'Soft Delete');
+
+        if ($search !== '') {
+            $this->searchAssignedTickets($query, $search);
+        }
+
+        $tickets = $query->latest('tickets.created_at')
+            ->orderByDesc('tickets.ticket_id')
+            ->paginate(50, ['tickets.*'])
+            ->withQueryString()
+            ->through(fn (Ticket $ticket) => [
+                'ticket_ref_num' => $ticket->ticket_ref_num,
+                'requester_name' => $this->requesterName($ticket),
+                'requesters_name' => $ticket->requesters_name ?: '-',
+                'ticket_id' => $ticket->ticket_id,
+                'category_name' => $ticket->issue?->category?->category_name ?? 'Uncategorized',
+                'priority_name' => $ticket->priority?->priority_name ?? 'Unspecified',
+                'ticket_status' => $ticket->ticket_status,
+                'issue_description' => $ticket->issue?->description ?? '-',
+                'description' => $ticket->description ?? '-',
+                'created_at' => $ticket->created_at,
+            ]);
+
+        if ($request->header('X-Ticket-Fragment') === 'list') {
+            return response()->view('clients.tickets.list', compact('tickets'))
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        return $this->ajaxView('clients.tickets.index', compact('tickets'));
     }
 
-    /**
-     * Client knowledge base.
-     */
-    public function knowledge()
+    private function searchAssignedTickets(Builder $tickets, string $search): void
     {
-        return $this->ajaxView('clients.knowledge.index');
+        $concat = fn (array $parts) => DB::getDriverName() === 'sqlite'
+            ? '('.implode(' || ', $parts).')'
+            : 'CONCAT('.implode(', ', $parts).')';
+        $barangay = $concat(["'Barangay - '", "COALESCE(barangays.barangay_name, 'Unknown')"]);
+        $office = $concat(['offices.office_name', "' - '", 'divisions.division_name']);
+        $requester = "CASE WHEN requesters.requester_type = 'Barangay' THEN {$barangay}
+            ELSE COALESCE({$office}, offices.office_name, divisions.division_name, 'Unknown requester') END";
+        $searchText = $concat([
+            'tickets.ticket_ref_num', "' '", $requester, "' '",
+            "COALESCE(categories.category_name, 'Uncategorized')", "' '",
+            "COALESCE(priority_levels.priority_name, 'Unspecified')", "' '",
+            "CASE WHEN tickets.ticket_status = 'Confirmed' THEN 'Pending' ELSE tickets.ticket_status END",
+        ]);
+        $literal = strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']);
+
+        $tickets->leftJoin('requesters', 'requesters.requester_id', '=', 'tickets.requester_id')
+            ->leftJoin('barangays', 'barangays.barangay_id', '=', 'requesters.barangay_id')
+            ->leftJoin('divisions', 'divisions.division_id', '=', 'requesters.division_id')
+            ->leftJoin('offices', 'offices.office_id', '=', 'divisions.office_id')
+            ->leftJoin('issues', 'issues.issue_id', '=', 'tickets.issue_id')
+            ->leftJoin('categories', 'categories.category_id', '=', 'issues.category_id')
+            ->leftJoin('priority_levels', 'priority_levels.priority_level_id', '=', 'tickets.priority_level_id')
+            ->whereRaw("LOWER({$searchText}) LIKE ? ESCAPE '!'", ['%'.$literal.'%']);
     }
 
-    /**
-     * Client notifications.
-     */
-    public function notifications()
+    public function updateTicketStatus(Request $request, int $ticket)
     {
-        return $this->ajaxView('clients.notifications.index');
+        $validated = $request->validate(['status' => 'required|in:On Progress,On Hold,Resolved']);
+
+        [$response, $changed] = DB::transaction(function () use ($ticket, $validated) {
+            $record = Ticket::where('assigned_to', session('user_id'))->lockForUpdate()->findOrFail($ticket);
+            $oldStatus = $record->ticket_status;
+            if (! in_array($oldStatus, ['Pending', 'Confirmed', 'On Progress', 'On Hold'], true)) {
+                return [response()->json(['message' => 'This ticket cannot be updated.'], 422), false];
+            }
+            if ($validated['status'] === 'Resolved' && in_array($oldStatus, ['Pending', 'Confirmed'], true)) {
+                return [response()->json(['message' => 'Start work before resolving this ticket.'], 422), false];
+            }
+            if ($oldStatus !== $validated['status']) {
+                $record->update(['ticket_status' => $validated['status'], 'resolved_at' => $validated['status'] === 'Resolved' ? now() : null]);
+                TicketStatusHistory::create(['ticket_id' => $record->ticket_id, 'old_status' => $oldStatus, 'new_status' => $validated['status'], 'changed_by' => session('user_id')]);
+            }
+
+            return [response()->json(['success' => true, 'message' => 'Ticket status updated successfully.']), $oldStatus !== $validated['status']];
+        });
+
+        if ($changed) {
+            try {
+                event(new TicketStatusUpdated($ticket, $validated['status']));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $response;
+    }
+
+    public function requestReassignment(Request $request, int $ticket)
+    {
+        $validated = $request->validate(['reason' => 'required|string|max:500']);
+
+        $record = DB::transaction(function () use ($ticket, $validated) {
+            $record = Ticket::where('assigned_to', session('user_id'))->lockForUpdate()->findOrFail($ticket);
+            if (! in_array($record->ticket_status, ['Pending', 'Confirmed', 'On Progress', 'On Hold'], true)) {
+                abort(422, 'This ticket cannot be submitted for reassignment.');
+            }
+
+            $oldStatus = $record->ticket_status;
+            $record->update(['ticket_status' => 'Request Reassignment']);
+            TicketStatusHistory::create([
+                'ticket_id' => $record->ticket_id,
+                'old_status' => $oldStatus,
+                'new_status' => 'Request Reassignment',
+                'changed_by' => session('user_id'),
+                'remarks' => $validated['reason'],
+            ]);
+
+            return $record;
+        });
+
+        try {
+            event(new TicketStatusUpdated($record->ticket_id, $record->ticket_status));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        $this->notifyAllAdmins('Reassignment Requested', 'Reassignment requested for ticket '.$record->ticket_ref_num.'.', null, route('admin.tickets.index', ['search' => $record->ticket_ref_num]));
+
+        return response()->json(['success' => true, 'message' => 'Reassignment requested successfully.']);
     }
 
     /**
@@ -66,7 +253,9 @@ class PageController extends Controller
      */
     public function profile()
     {
-        return $this->ajaxView('clients.profile.index');
+        $user = User::with(['information', 'account', 'role'])->findOrFail(session('user_id'));
+
+        return $this->ajaxView('clients.profile.index', compact('user'));
     }
 
     /**
@@ -74,7 +263,7 @@ class PageController extends Controller
      */
     public function settings()
     {
-        return $this->ajaxView('clients.settings.index');
+        return $this->ajaxView('clients.settings.index', ['systemSettings' => SystemSetting::current()]);
     }
 
     /**
@@ -82,7 +271,11 @@ class PageController extends Controller
      */
     public function history()
     {
-        return $this->ajaxView('clients.history.index');
+        $history = TicketStatusHistory::with(['ticket', 'changer.information'])
+            ->whereHas('ticket', fn ($query) => $query->where('assigned_to', session('user_id'))->where('ticket_status', '!=', 'Soft Delete'))
+            ->latest('created_at')->orderByDesc('history_id')->paginate(20)->withQueryString();
+
+        return $this->ajaxView('clients.history.index', ['history' => $history, 'systemSettings' => SystemSetting::current()]);
     }
 
     /**
@@ -90,157 +283,7 @@ class PageController extends Controller
      */
     public function adminDashboard()
     {
-        $totalTickets = Ticket::count();
-        $pendingCount = Ticket::where('ticket_status', 'Pending')->count();
-        $confirmedCount = Ticket::where('ticket_status', 'Confirmed')->count();
-        $inProgressCount = Ticket::where('ticket_status', 'On Progress')->count();
-        $cancelledCount = Ticket::where('ticket_status', 'Cancelled')->count();
-        $unassignedCount = Ticket::whereNull('assigned_to')
-            ->whereNotIn('ticket_status', ['Cancelled', 'Resolved'])
-            ->count();
-
-        $priorityCounts = Ticket::select('priority_level_id', DB::raw('count(*) as total'))
-            ->groupBy('priority_level_id')
-            ->pluck('total', 'priority_level_id');
-
-        $priorityMap = PriorityLevel::pluck('priority_name', 'priority_level_id');
-        $criticalCount = 0;
-        $highCount = 0;
-        $mediumCount = 0;
-        $lowCount = 0;
-        foreach ($priorityCounts as $pid => $count) {
-            $name = $priorityMap[$pid] ?? '';
-            match ($name) {
-                'Critical' => $criticalCount = $count,
-                'High' => $highCount = $count,
-                'Medium' => $mediumCount = $count,
-                'Low' => $lowCount = $count,
-                default => null,
-            };
-        }
-
-        $recentTickets = Ticket::with(['requester.barangay', 'requester.division.office', 'issue.category', 'priority'])
-            ->latest('created_at')
-            ->limit(10)
-            ->get()
-            ->map(function ($ticket) {
-                $requesterType = $ticket->requester->requester_type ?? 'Unknown';
-                $requesterName = 'Unknown';
-                if ($requesterType === 'Barangay' && $ticket->requester->barangay) {
-                    $requesterName = $ticket->requester->barangay->barangay_name;
-                } elseif ($ticket->requester->division) {
-                    $officeName = $ticket->requester->division->office->office_name ?? '';
-                    $divName = $ticket->requester->division->division_name ?? '';
-                    $requesterName = $officeName . ' - ' . $divName;
-                }
-
-                return [
-                    'ticket_ref_num' => $ticket->ticket_ref_num,
-                    'requester_name' => $requesterName,
-                    'category_name' => $ticket->issue->category->category_name ?? '-',
-                    'ticket_status' => $ticket->ticket_status,
-                    'created_at' => $ticket->created_at,
-                ];
-            });
-
-        $reassignmentRequests = TicketAssignment::with(['ticket.requester.barangay', 'ticket.requester.division.office', 'assignee.information'])
-            ->latest('created_at')
-            ->limit(10)
-            ->get()
-            ->map(function ($assignment) {
-                $ticket = $assignment->ticket;
-                $requesterType = $ticket->requester->requester_type ?? 'Unknown';
-                $requesterName = 'Unknown';
-                if ($requesterType === 'Barangay' && $ticket->requester->barangay) {
-                    $requesterName = $ticket->requester->barangay->barangay_name;
-                } elseif ($ticket->requester->division) {
-                    $officeName = $ticket->requester->division->office->office_name ?? '';
-                    $divName = $ticket->requester->division->division_name ?? '';
-                    $requesterName = $officeName . ' - ' . $divName;
-                }
-
-                $assigneeName = 'Unassigned';
-                if ($assignment->assignee && $assignment->assignee->information) {
-                    $info = $assignment->assignee->information;
-                    $assigneeName = $info->last_name . ', ' . $info->first_name;
-                }
-
-                return [
-                    'ticket_ref_num' => $ticket->ticket_ref_num,
-                    'assignee_name' => $assigneeName,
-                    'ticket_status' => $ticket->ticket_status,
-                    'created_at' => $assignment->created_at,
-                ];
-            });
-
-        $chartData = $this->getCategoryChartData();
-
-        return $this->ajaxView('admin.dashboard.index', compact(
-            'totalTickets',
-            'pendingCount',
-            'confirmedCount',
-            'inProgressCount',
-            'cancelledCount',
-            'unassignedCount',
-            'criticalCount',
-            'highCount',
-            'mediumCount',
-            'lowCount',
-            'recentTickets',
-            'reassignmentRequests',
-            'chartData',
-        ));
-    }
-
-    private function getCategoryChartData(): array
-    {
-        $currentYear = (int) date('Y');
-        $currentMonth = (int) date('n');
-
-        $months = [
-            'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-            'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-        ];
-
-        $hardware = [];
-        $software = [];
-        $network = [];
-
-        for ($i = 1; $i <= 12; $i++) {
-            if ($i > $currentMonth) {
-                $hardware[] = 0;
-                $software[] = 0;
-                $network[] = 0;
-                continue;
-            }
-
-            $hw = Ticket::whereHas('issue.category', fn ($q) => $q->where('category_name', 'Hardware'))
-                ->whereYear('created_at', $currentYear)
-                ->whereMonth('created_at', $i)
-                ->count();
-
-            $sw = Ticket::whereHas('issue.category', fn ($q) => $q->where('category_name', 'Software'))
-                ->whereYear('created_at', $currentYear)
-                ->whereMonth('created_at', $i)
-                ->count();
-
-            $net = Ticket::whereHas('issue.category', fn ($q) => $q->where('category_name', 'Network'))
-                ->whereYear('created_at', $currentYear)
-                ->whereMonth('created_at', $i)
-                ->count();
-
-            $hardware[] = $hw;
-            $software[] = $sw;
-            $network[] = $net;
-        }
-
-        return [
-            'year' => $currentYear,
-            'labels' => $months,
-            'hardware' => $hardware,
-            'software' => $software,
-            'network' => $network,
-        ];
+        return $this->ajaxView('admin.dashboard.index');
     }
 
     /**
@@ -253,136 +296,7 @@ class PageController extends Controller
 
     public function adminTicketDashboard()
     {
-        $totalTickets = Ticket::count();
-
-        $pendingCount = Ticket::where('ticket_status', 'Pending')->count();
-        $confirmedCount = Ticket::where('ticket_status', 'Confirmed')->count();
-        $inProgressCount = Ticket::where('ticket_status', 'On Progress')->count();
-        $resolvedCount = Ticket::where('ticket_status', 'Resolved')->count();
-        $unassignedCount = Ticket::whereNull('assigned_to')
-            ->whereNotIn('ticket_status', ['Cancelled', 'Resolved'])
-            ->count();
-
-        $priorityCounts = Ticket::select('priority_level_id', \DB::raw('count(*) as total'))
-            ->groupBy('priority_level_id')
-            ->pluck('total', 'priority_level_id');
-
-        $priorityMap = PriorityLevel::pluck('priority_name', 'priority_level_id');
-        $criticalCount = 0;
-        $highCount = 0;
-        $mediumCount = 0;
-        $lowCount = 0;
-        foreach ($priorityCounts as $pid => $count) {
-            $name = $priorityMap[$pid] ?? '';
-            match ($name) {
-                'Critical' => $criticalCount = $count,
-                'High' => $highCount = $count,
-                'Medium' => $mediumCount = $count,
-                'Low' => $lowCount = $count,
-                default => null,
-            };
-        }
-
-        $categoryCounts = Ticket::join('issues', 'tickets.issue_id', '=', 'issues.issue_id')
-            ->join('categories', 'issues.category_id', '=', 'categories.category_id')
-            ->select('categories.category_name', \DB::raw('count(*) as total'))
-            ->groupBy('categories.category_name')
-            ->pluck('total', 'category_name');
-
-        $hwTotal = $categoryCounts['Hardware'] ?? 0;
-        $swTotal = $categoryCounts['Software'] ?? 0;
-        $netTotal = $categoryCounts['Network'] ?? 0;
-
-        $hardwareStatuses = Ticket::join('issues', 'tickets.issue_id', '=', 'issues.issue_id')
-            ->join('categories', 'issues.category_id', '=', 'categories.category_id')
-            ->where('categories.category_name', 'Hardware')
-            ->select('ticket_status', \DB::raw('count(*) as total'))
-            ->groupBy('ticket_status')
-            ->pluck('total', 'ticket_status');
-
-        $softwareStatuses = Ticket::join('issues', 'tickets.issue_id', '=', 'issues.issue_id')
-            ->join('categories', 'issues.category_id', '=', 'categories.category_id')
-            ->where('categories.category_name', 'Software')
-            ->select('ticket_status', \DB::raw('count(*) as total'))
-            ->groupBy('ticket_status')
-            ->pluck('total', 'ticket_status');
-
-        $networkStatuses = Ticket::join('issues', 'tickets.issue_id', '=', 'issues.issue_id')
-            ->join('categories', 'issues.category_id', '=', 'categories.category_id')
-            ->where('categories.category_name', 'Network')
-            ->select('ticket_status', \DB::raw('count(*) as total'))
-            ->groupBy('ticket_status')
-            ->pluck('total', 'ticket_status');
-
-        return $this->ajaxView('admin.tickets.ticket_dashboard', compact(
-            'totalTickets',
-            'pendingCount',
-            'confirmedCount',
-            'inProgressCount',
-            'resolvedCount',
-            'unassignedCount',
-            'criticalCount',
-            'highCount',
-            'mediumCount',
-            'lowCount',
-            'hwTotal',
-            'swTotal',
-            'netTotal',
-            'hardwareStatuses',
-            'softwareStatuses',
-            'networkStatuses',
-        ));
-    }
-
-    public function pollNewTickets(Request $request)
-    {
-        $lastCheck = $request->input('last_check');
-
-        $tickets = Ticket::with(['requester.division.office', 'issue.category', 'priority'])
-            ->where('created_at', '>', $lastCheck)
-            ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(function ($ticket) {
-                $requesterType = $ticket->requester->requester_type ?? 'Unknown';
-                $requesterName = 'Unknown';
-                if ($requesterType === 'Barangay' && $ticket->requester->barangay) {
-                    $requesterName = $ticket->requester->barangay->barangay_name;
-                } elseif ($ticket->requester->division) {
-                    $requesterName = $ticket->requester->division->office->office_name.' - '.$ticket->requester->division->division_name;
-                }
-
-                return [
-                    'ticket_ref_num' => $ticket->ticket_ref_num,
-                    'requester_name' => $requesterName,
-                    'requester_type' => $requesterType,
-                    'category_name' => $ticket->issue->category->category_name ?? '-',
-                    'issue_name' => $ticket->issue->issue_name ?? '-',
-                    'priority_name' => $ticket->priority->priority_level_name ?? '-',
-                    'ticket_status' => $ticket->ticket_status,
-                    'created_at' => $ticket->created_at->toDateTimeString(),
-                ];
-            });
-
-        return response()->json([
-            'tickets' => $tickets,
-            'last_check' => now()->toDateTimeString(),
-        ]);
-    }
-
-    /**
-     * Admin knowledge base.
-     */
-    public function adminKnowledge()
-    {
-        return $this->ajaxView('admin.knowledge.index');
-    }
-
-    /**
-     * Admin notifications.
-     */
-    public function adminNotifications()
-    {
-        return $this->ajaxView('admin.notifications.index');
+        return $this->ajaxView('admin.tickets.dashboard');
     }
 
     /**
@@ -390,7 +304,9 @@ class PageController extends Controller
      */
     public function adminProfile()
     {
-        return $this->ajaxView('admin.profile.index');
+        $user = User::with(['information', 'account', 'role'])->findOrFail(session('user_id'));
+
+        return $this->ajaxView('admin.profile.index', compact('user'));
     }
 
     /**
@@ -398,15 +314,45 @@ class PageController extends Controller
      */
     public function adminSettings()
     {
-        return $this->ajaxView('admin.settings.index');
+        return $this->ajaxView('admin.settings.index', ['systemSettings' => SystemSetting::current()]);
     }
 
     /**
      * Admin history.
      */
-    public function adminHistory()
+    public function adminHistory(Request $request)
     {
-        return $this->ajaxView('admin.history.index');
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:200',
+            'action' => 'nullable|string|max:100',
+            'date' => 'nullable|date_format:Y-m-d',
+        ]);
+        $systemSettings = SystemSetting::current();
+        $storageTimezone = config('app.timezone');
+        $today = now($systemSettings->timezone)->startOfDay()->setTimezone($storageTimezone);
+        $tomorrow = $today->copy()->addDay();
+        $query = AdminTransaction::with('handler.information');
+        if (! empty($filters['search'])) {
+            $search = '%'.$filters['search'].'%';
+            $query->where(function ($query) use ($search) {
+                $query->where('description', 'like', $search)->orWhere('admin_transaction_ref', 'like', $search)
+                    ->orWhereHas('handler.information', fn ($info) => $info->where('first_name', 'like', $search)->orWhere('last_name', 'like', $search));
+            });
+        }
+        if (! empty($filters['action'])) {
+            $query->where('action_type', $filters['action']);
+        }
+        if (! empty($filters['date'])) {
+            $start = Carbon::parse($filters['date'], $systemSettings->timezone)->startOfDay()->setTimezone($storageTimezone);
+            $query->where('created_at', '>=', $start)->where('created_at', '<', $start->copy()->addDay());
+        }
+        $activities = $query->latest('created_at')->orderByDesc('admin_transaction_id')->paginate(20)->withQueryString();
+        $totalActivities = AdminTransaction::count();
+        $todayActivities = AdminTransaction::where('created_at', '>=', $today)->where('created_at', '<', $tomorrow)->count();
+        $activeUsers = AdminTransaction::distinct()->count('handled_by');
+        $actions = AdminTransaction::distinct()->orderBy('action_type')->pluck('action_type');
+
+        return $this->ajaxView('admin.history.index', compact('activities', 'totalActivities', 'todayActivities', 'activeUsers', 'actions', 'systemSettings'));
     }
 
     /**
@@ -427,13 +373,8 @@ class PageController extends Controller
 
         $barangays = Barangay::where('key_status', 'Active')->get();
 
-        $genderColumn = DB::select("SHOW COLUMNS FROM user_informations LIKE 'gender'")[0] ?? null;
-        $genderOptions = [];
-        if ($genderColumn && preg_match("/enum\((.+)\)/i", $genderColumn->Type, $matches)) {
-            $genderOptions = array_map(function ($val) {
-                return trim($val, "'");
-            }, explode(',', $matches[1]));
-        }
+        // Match StaffController's validation on both MySQL enums and SQLite strings.
+        $genderOptions = ['Male', 'Female', 'Other'];
 
         return $this->ajaxView('admin.staff.index', compact('staff', 'totalStaff', 'activeStaff', 'deactivatedStaff', 'roles', 'genderOptions', 'barangays'));
     }
@@ -484,6 +425,29 @@ class PageController extends Controller
             [],
             404
         );
+    }
+
+    /**
+     * Resolve a readable requester label for a ticket.
+     */
+    private function requesterName(Ticket $ticket): string
+    {
+        $requester = $ticket->requester;
+
+        if ($requester === null) {
+            return 'Unknown requester';
+        }
+
+        if ($requester->requester_type === 'Barangay') {
+            return 'Barangay - '.($requester->barangay?->barangay_name ?? 'Unknown');
+        }
+
+        $name = collect([
+            $requester->division?->office?->office_name,
+            $requester->division?->division_name,
+        ])->filter()->implode(' - ');
+
+        return $name !== '' ? $name : 'Unknown requester';
     }
 
     /**

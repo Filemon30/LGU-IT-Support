@@ -8,9 +8,10 @@
     <script src="{{ asset('assets/js/staff.js') }}"></script>
 
     <input type="hidden" id="current-user-id" value="{{ session('user_id') }}">
-    <input type="hidden" id="archive-staff-id" value="{{ $user->user_id }}">
-    <input type="hidden" id="archive-staff-ref" value="{{ $user->staff_ref_num }}">
-    <input type="hidden" id="archive-staff-name" value="{{ $user->information->last_name }}, {{ $user->information->first_name }} {{ $user->information->middle_name ? $user->information->middle_name[0] . '.' : '' }} {{ $user->information->suffix }}">
+    <input type="hidden" id="delete-staff-id" value="{{ $user->user_id }}">
+    <input type="hidden" id="delete-staff-ref" value="{{ $user->staff_ref_num }}">
+    <input type="hidden" id="delete-staff-name" value="{{ $user->information->last_name }}, {{ $user->information->first_name }} {{ $user->information->middle_name ? $user->information->middle_name[0] . '.' : '' }} {{ $user->information->suffix }}">
+    <input type="hidden" id="delete-staff-status" value="{{ $user->status }}">
     <input type="hidden" id="archive-staff-status" value="{{ $user->status }}">
 
 
@@ -38,12 +39,14 @@
                         Account Status:
                     </h1>
 
-                    <x-badge
-                        color="{{ $user->status === 'Active' ? 'green' : 'red' }}"
-                        class="text-center ml-2 inline-flex"
-                    >
-                        {{ $user->status }}
-                    </x-badge>
+                    <span id="staff-status-badge">
+                        <x-badge
+                            color="{{ $user->status === 'Active' ? 'green' : 'red' }}"
+                            class="text-center ml-2 inline-flex"
+                        >
+                            {{ $user->status }}
+                        </x-badge>
+                    </span>
                     
                 </div>
             </div>
@@ -110,12 +113,12 @@
 
                     <x-button
                         color="outline-red"
-                        icon="ti ti-archive"
+                        icon="ti ti-trash"
                         iconPosition="left"
                         type="button"
-                        onclick="if(document.getElementById('current-user-id').value === '{{ $user->user_id }}'){var m=document.getElementById('self-archive-modal');m.classList.remove('hidden');m.classList.add('flex');document.body.classList.add('overflow-hidden');}else{var m=document.getElementById('archive-confirmation-modal');m.classList.remove('hidden');m.classList.add('flex');document.body.classList.add('overflow-hidden');}"
+                        onclick="if(document.getElementById('current-user-id').value === '{{ $user->user_id }}'){var m=document.getElementById('self-delete-modal');m.classList.remove('hidden');m.classList.add('flex');document.body.classList.add('overflow-hidden');}else{var m=document.getElementById('delete-confirmation-modal');m.classList.remove('hidden');m.classList.add('flex');document.body.classList.add('overflow-hidden');}"
                     >
-                        Archive
+                        Delete
                     </x-button>
 
                 </div>
@@ -211,54 +214,130 @@
                     'Ticket No.',
                     'Requester',
                     'Category',
+                    'Priority',
                     'Status',
-                    'Date Archived',
+                    'Date Submitted',
                 ]"
                 :actions="true"
             >
 
                 <x-slot:body>
 
-                    <tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">
-                        <td class="whitespace-nowrap px-4 py-3 text-gray-900">
-                            TCKT-00001
-                        </td>
+                    @forelse ($tickets as $ticket)
+                        @php
+                            $requesterName = $ticket->requester->requester_type === 'Barangay'
+                                ? 'Barangay - ' . ($ticket->requester->barangay->barangay_name ?? '-')
+                                : 'Office (' . ($ticket->requester->division->office->office_name ?? '-') . ') - ' . ($ticket->requester->division->division_name ?? '-');
 
-                        <td class="whitespace-nowrap px-4 py-3 text-gray-900">
-                            Barangay Amihan
-                        </td>
+                            $categoryName = $ticket->issue->category->category_name ?? '-';
+                            $priorityName = $ticket->priority->priority_name ?? '-';
 
-                        <td class="px-4 py-3">
-                            <x-badge
-                                label="Software"
-                                color="blue"
-                                icon="ti ti-devices-2"
-                            />
-                        </td>
+                            $priorityColor = match (strtolower($priorityName)) {
+                                'critical' => 'red',
+                                'high' => 'orange',
+                                'medium' => 'yellow',
+                                'low' => 'green',
+                                default => 'gray',
+                            };
 
-                        <td class="px-4 py-3">
-                            <x-badge
-                                label="Pending"
-                                color="orange"
-                            />
-                        </td>
+                            $priorityIcon = match (strtolower($priorityName)) {
+                                'critical' => 'ti ti-alert-circle',
+                                'high' => 'ti ti-circle-arrow-up',
+                                'medium' => 'ti ti-circle-half-vertical',
+                                'low' => 'ti ti-circle-arrow-down',
+                                default => 'ti ti-help-circle',
+                            };
 
-                        <td class="whitespace-nowrap px-4 py-3 text-gray-900">
-                            08/29/2026
-                        </td>
+                            $statusDisplay = match ($ticket->ticket_status) {
+                                'Pending', 'Confirmed' => 'Pending',
+                                'On Progress' => 'Processing',
+                                'Resolved' => 'Completed',
+                                'Cancelled' => 'Cancelled',
+                                default => $ticket->ticket_status,
+                            };
 
-                        <td class="px-4 py-3">
-                            <div class="flex items-center gap-1.5">
-                                <x-action_btn
-                                    icon="ti ti-eye"
+                            $statusColor = match ($statusDisplay) {
+                                'Pending' => 'orange',
+                                'Processing' => 'yellow',
+                                'Completed' => 'blue',
+                                'Cancelled' => 'red',
+                                default => 'gray',
+                            };
+
+                            $statusIcon = match ($statusDisplay) {
+                                'Pending' => 'ti ti-clock',
+                                'Processing' => 'ti ti-loader',
+                                'Completed' => 'ti ti-circle-check-filled',
+                                'Cancelled' => 'ti ti-circle-x',
+                                default => 'ti ti-help-circle',
+                            };
+
+                            $submittedAt = $ticket->created_at->setTimezone('Asia/Manila')->format('m/d/Y h:i A');
+                        @endphp
+
+                        <tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">
+                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                                {{ $ticket->ticket_ref_num }}
+                            </td>
+
+                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                                {{ $requesterName }}
+                            </td>
+
+                            <td class="px-4 py-3">
+                                <x-badge
+                                    :label="$categoryName"
                                     color="blue"
-                                    title="View Ticket"
-                                    data-modal-open="ticket-information-modal"
+                                    icon="ti ti-category"
                                 />
-                            </div>
-                        </td>
-                    </tr>
+                            </td>
 
+                            <td class="px-4 py-3">
+                                <x-badge
+                                    :label="$priorityName"
+                                    :color="$priorityColor"
+                                    :icon="$priorityIcon"
+                                />
+                            </td>
+
+                            <td class="px-4 py-3">
+                                <x-badge
+                                    :label="$statusDisplay"
+                                    :color="$statusColor"
+                                    :icon="$statusIcon"
+                                />
+                            </td>
+
+                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                                {{ $submittedAt }}
+                            </td>
+
+                            <td class="px-4 py-3">
+                                <div class="flex items-center gap-1.5">
+                                    <x-action_btn
+                                        icon="ti ti-eye"
+                                        color="blue"
+                                        title="View Ticket"
+                                        data-modal-open="ticket-information-modal"
+                                        data-ticket-ref="{{ $ticket->ticket_ref_num }}"
+                                        data-requester="{{ $requesterName }}"
+                                        data-category="{{ $categoryName }}"
+                                        data-priority="{{ $priorityName }}"
+                                        data-status="{{ $statusDisplay }}"
+                                        data-date="{{ $submittedAt }}"
+                                        data-issue="{{ $ticket->issue->description ?? '-' }}"
+                                        data-description="{{ $ticket->description ?? '-' }}"
+                                    />
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7" class="px-4 py-8 text-center text-sm text-gray-500">
+                                No tickets are assigned to this staff member.
+                            </td>
+                        </tr>
+                    @endforelse
 
                 </x-slot:body>
 
@@ -287,80 +366,64 @@
                     Ticket No.:
                 </span>
 
-                <span class="text-xs">
-                    TCKT-00001
-                </span>
+                <span id="ticket-modal-ref" class="text-xs break-all"></span>
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Category:
                 </span>
 
                 <x-badge
+                    id="ticket-modal-category"
                     color="blue"
-                    icon="ti ti-devices-2"
-                    class="inline-flex items-center justify-center text-center"
-                    label="Software"
+                    icon="ti ti-category"
+                    label=""
+                    class="inline-flex items-center justify-center justify-self-start text-center"
                 />
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Date Submitted:
                 </span>
 
-                <span class="text-xs">
-                    08/30/2026
-                </span>
+                <span id="ticket-modal-date" class="text-xs"></span>
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Requester:
                 </span>
 
-                <span class="text-xs">
-                    Barangay Amihan
-                </span>
+                <span id="ticket-modal-requester" class="text-xs break-words"></span>
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Priority Level:
                 </span>
 
-                <x-badge
-                    color="red"
-                    class="inline-flex items-center justify-center text-center"
-                    label="Critical"
-                />
+                <span id="ticket-modal-priority" class="justify-self-start"></span>
 
                 <span class="text-xs font-semibold whitespace-nowrap">
                     Ticket Status:
                 </span>
 
-                <x-badge
-                    color="orange"
-                    class="inline-flex items-center justify-center text-center"
-                    label="Pending"
-                />
-                
+                <span id="ticket-modal-status" class="justify-self-start"></span>
 
             </div>
 
         </x-card>
 
 
-        {{-- Description & Reason --}}
+        {{-- Issue & Description --}}
         <x-card
             color="dark"
             class="w-full h-full"
         >
 
-            <div>
+            <div class="space-y-3">
 
-                {{-- Reason --}}
+                {{-- Issue --}}
                 <div>
                     <span class="text-xs font-semibold">
-                        Reason:
+                        Issue:
                     </span>
 
-                    <p class="text-xs text-gray-700">
-                        Blue Screen
-                    </p>
+                    <p id="ticket-modal-issue" class="text-xs text-gray-700 break-words"></p>
                 </div>
 
                 {{-- Description --}}
@@ -369,12 +432,8 @@
                         Description:
                     </span>
 
-                    <p class="text-xs text-gray-700">
-                        Dili ko makatrabaho kay nag blue screen akong pc and naa koy need nga ipasa.
-                    </p>
+                    <p id="ticket-modal-description" class="text-xs text-gray-700 break-words"></p>
                 </div>
-
-                
 
             </div>
 
@@ -384,18 +443,18 @@
 
 </x-modal_form>
 
-{{--- Archive Confirmation ---}}
+{{--- Delete Confirmation ---}}
     <x-modal_form
-        id="archive-confirmation-modal"
-        title="Archive Staff"
-        icon="ti ti-archive"
+        id="delete-confirmation-modal"
+        title="Delete Staff"
+        icon="ti ti-trash"
         width="max-w-sm"
     >
         <div class="w-fit mx-auto space-y-5">
 
             {{-- Confirmation Message --}}
             <p class="text-sm text-gray-600 text-center">
-                Are you sure you want to archive this staff?
+                Are you sure you want to delete this staff?
             </p>
 
             {{-- Staff Information --}}
@@ -403,7 +462,7 @@
 
                 <div class="space-y-2">
 
-                    {{-- Full Name --}}
+                    {{-- ID No --}}
                     <div class="grid grid-cols-[100px_1fr] gap-2 items-start">
                         <span class="text-xs font-bold">
                             ID No:
@@ -446,7 +505,7 @@
                 <x-button
                     type="button"
                     color="outline-gray"
-                    data-modal-close="archive-confirmation-modal"
+                    data-modal-close="delete-confirmation-modal"
                 >
                    No, Cancel
                 </x-button>
@@ -454,9 +513,9 @@
                 <x-button
                     type="button"
                     color="outline-red"
-                    onclick="confirmArchivedStaff()"
+                    onclick="confirmDeleteStaff()"
                 >
-                    Yes, Archive
+                    Yes, Delete
                 </x-button>
 
             </div>
@@ -465,10 +524,10 @@
     </x-modal_form>
 
     {{-- Loading Modal --}}
-    <x-loading_modal id="archive-staff-loading" text="Archiving staff..." />
+    <x-loading_modal id="delete-staff-loading" text="Deleting staff..." />
 
     {{-- Success Modal --}}
-    <x-success_modal id="archive-staff-success" text="Staff added to archives successfully!" />
+    <x-success_modal id="delete-staff-success" text="Staff deleted successfully!" />
 
     {{-- Update Loading Modal --}}
     <x-loading_modal id="update-staff-loading" text="Updating staff..." />
@@ -579,9 +638,9 @@
         </form>
     </x-modal_form>
 
-    {{-- Self Archive Prevention Modal --}}
+    {{-- Self Delete Prevention Modal --}}
     <div
-        id="self-archive-modal"
+        id="self-delete-modal"
         data-modal
         data-modal-static
         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-3 sm:p-4"
@@ -590,12 +649,12 @@
             <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50">
                 <i class="ti ti-alert-triangle text-4xl text-red-500"></i>
             </div>
-            <h3 class="text-base font-semibold text-gray-900 text-center mb-1">Cannot Archive Account</h3>
-            <p class="text-sm text-gray-500 text-center">You cannot archive your own account.</p>
+            <h3 class="text-base font-semibold text-gray-900 text-center mb-1">Cannot Delete Account</h3>
+            <p class="text-sm text-gray-500 text-center">You cannot delete your own account.</p>
             <x-button
                 type="button"
                 color="gray"
-                data-modal-close="self-archive-modal"
+                data-modal-close="self-delete-modal"
                 class="w-full mt-5"
             >
                 Okay
@@ -627,5 +686,117 @@
         </div>
     </div>
 
+
+    {{-- Ticket Information Modal Populator --}}
+    <script>
+        (function () {
+            var priorityColorKeys = {
+                critical: 'red',
+                high: 'orange',
+                medium: 'yellow',
+                low: 'green'
+            };
+
+            var priorityIcons = {
+                critical: 'ti ti-alert-circle',
+                high: 'ti ti-circle-arrow-up',
+                medium: 'ti ti-circle-half-vertical',
+                low: 'ti ti-circle-arrow-down'
+            };
+
+            var statusColorKeys = {
+                'Pending': 'orange',
+                'Processing': 'yellow',
+                'Completed': 'blue',
+                'Cancelled': 'red'
+            };
+
+            var statusIcons = {
+                'Pending': 'ti ti-clock',
+                'Processing': 'ti ti-loader',
+                'Completed': 'ti ti-circle-check-filled',
+                'Cancelled': 'ti ti-circle-x'
+            };
+
+            var badgeStyles = {
+                red: { bg: '239, 68, 68', text: '#f87171', icon: 'ti ti-help-circle' },
+                orange: { bg: '249, 115, 22', text: '#fb923c', icon: 'ti ti-help-circle' },
+                yellow: { bg: '234, 179, 8', text: '#facc15', icon: 'ti ti-help-circle' },
+                green: { bg: '34, 197, 94', text: '#4ade80', icon: 'ti ti-help-circle' },
+                blue: { bg: '59, 130, 246', text: '#60a5fa', icon: 'ti ti-help-circle' },
+                gray: { bg: '107, 114, 128', text: '#9ca3af', icon: 'ti ti-help-circle' }
+            };
+
+            function buildBadge(label, colorKey, icon) {
+                var style = badgeStyles[colorKey] || badgeStyles.gray;
+
+                var badge = document.createElement('span');
+                badge.className = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap';
+                badge.style.backgroundColor = 'rgba(' + style.bg + ', 0.10)';
+                badge.style.color = style.text;
+                badge.style.borderColor = 'rgba(' + style.bg + ', 0.30)';
+
+                var iconElement = document.createElement('i');
+                iconElement.className = (icon || style.icon) + ' text-[0.7rem]';
+
+                var labelElement = document.createElement('span');
+                labelElement.className = 'text-[0.7rem]';
+                labelElement.textContent = label;
+
+                badge.appendChild(iconElement);
+                badge.appendChild(labelElement);
+
+                return badge;
+            }
+
+            function renderBadge(containerId, label, colorKey, icon) {
+                var container = document.getElementById(containerId);
+
+                if (!container) {
+                    return;
+                }
+
+                container.replaceChildren(buildBadge(label, colorKey, icon));
+            }
+
+            document.addEventListener('click', function (event) {
+                var button = event.target.closest('[data-modal-open="ticket-information-modal"]');
+
+                if (!button) {
+                    return;
+                }
+
+                document.getElementById('ticket-modal-ref').textContent =
+                    button.getAttribute('data-ticket-ref') || '-';
+
+                document.getElementById('ticket-modal-date').textContent =
+                    button.getAttribute('data-date') || '-';
+
+                document.getElementById('ticket-modal-requester').textContent =
+                    button.getAttribute('data-requester') || '-';
+
+                document.getElementById('ticket-modal-issue').textContent =
+                    button.getAttribute('data-issue') || '-';
+
+                document.getElementById('ticket-modal-description').textContent =
+                    button.getAttribute('data-description') || '-';
+
+                var categoryBadge = document.getElementById('ticket-modal-category');
+
+                if (categoryBadge && categoryBadge.lastElementChild) {
+                    categoryBadge.lastElementChild.textContent =
+                        button.getAttribute('data-category') || '-';
+                }
+
+                var priorityName = button.getAttribute('data-priority') || '-';
+                var priorityKey = priorityColorKeys[priorityName.toLowerCase()] || 'gray';
+                renderBadge('ticket-modal-priority', priorityName, priorityKey, priorityIcons[priorityName.toLowerCase()]);
+
+                var statusName = button.getAttribute('data-status') || '-';
+                var statusKey = statusColorKeys[statusName] || 'gray';
+                renderBadge('ticket-modal-status', statusName, statusKey, statusIcons[statusName]);
+            });
+        })();
+    </script>
 
 @endsection

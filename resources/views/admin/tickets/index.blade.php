@@ -4,9 +4,6 @@
 
 @section('head')
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="reverb-key" content="{{ config('broadcasting.connections.reverb.key') }}">
-    <meta name="reverb-host" content="{{ config('broadcasting.connections.reverb.options.host') }}">
-    <meta name="reverb-port" content="{{ config('broadcasting.connections.reverb.options.port') }}">
 @endsection
 
 @section('content')
@@ -17,46 +14,122 @@
          
         <x-card>
 
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto">
+            <div class="flex flex-col gap-4">
+                {{-- Search Row --}}
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <x-input_white
+                            name="search"
+                            :value="request('search')"
+                            type="text"
+                            placeholder="Search by name or id"
+                            icon="ti ti-search"
+                            class="w-full sm:w-[20rem]"
+                        />
+                        <x-button
+                            color="d-blue"
+                            type="button"
+                            class="w-full sm:w-auto h-9 text-xs"
+                            onclick="filterTickets()"
+                        >
+                            Search
+                        </x-button>
+                    </div>
 
-                    {{-- Search --}}
-                    <x-input_white
-                        name="search"
-                        type="text"
-                        placeholder="Search by name or id"
-                        icon="ti ti-search"
-                        class="w-full sm:w-[20rem]"
-                    />
-
-                    {{-- Search Button --}}
                     <x-button
-                        color="d-blue"
-                        type="button"
-                        class="w-full h-9 lg:inline-flex sm:w-auto text-xs"
+                        color="outline-blue"
+                        icon="ti ti-external-link"
+                        href="{{ route('admin.tickets.dashboard') }}"
+                        target="_blank"
+                        class="h-8 text-xs"
                     >
-                        Search
+                        Open Ticket Dashboard
                     </x-button>
-
                 </div>
 
-                <x-button
-                    color="d-blue"
-                    icon="ti ti-external-link"
-                    href="{{ route('admin.tickets.dashboard') }}"
-                    target="_blank"
-                >
-                    Open Ticket Dashboard
-                </x-button>
-
+                {{-- Filters Row --}}
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-wrap">
+                    <x-dropdown
+                        name="assigned_filter"
+                        :selected="request('assigned')"
+                        placeholder="All Assigned"
+                        size="sm"
+                        :options="['Assigned' => 'Assigned', 'Unassigned' => 'Unassigned']"
+                    />
+                    <x-dropdown
+                        name="status_filter"
+                        :selected="request('status')"
+                        placeholder="All Status"
+                        size="sm"
+                        :options="['Pending' => 'Pending', 'Confirmed' => 'Confirmed', 'On Progress' => 'On Progress', 'On Hold' => 'On Hold', 'Request Reassignment' => 'Request Reassignment', 'Resolved' => 'Resolved', 'Cancelled' => 'Cancelled']"
+                    />
+                    <x-dropdown
+                        name="priority_filter"
+                        :selected="request('priority')"
+                        placeholder="All Priorities"
+                        size="sm"
+                        :options="['Critical' => 'Critical', 'High' => 'High', 'Medium' => 'Medium', 'Low' => 'Low']"
+                    />
+                    <button
+                        type="button"
+                        id="resetFiltersBtn"
+                        class="hidden h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-600 hover:bg-gray-50 transition-colors cursor-pointer"
+                        onclick="resetFilters()"
+                    >
+                        <i class="ti ti-x text-sm"></i>
+                        Reset
+                    </button>
+                </div>
             </div>
 
         </x-card>
 
         {{-- Staff Table --}}
-        <x-card>
+        <x-card class="!p-0">
+            <div class="p-4 pb-0">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <x-button
+                        type="button"
+                        color="outline-blue"
+                        icon="ti ti-circle-check"
+                        class="h-8 text-xs w-full sm:w-auto"
+                        id="selectTicketToggle"
+                        onclick="toggleSelectMode()"
+                    >
+                        Select Ticket
+                    </x-button>
 
-            <x-table
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <label
+                            id="selectAllLabel"
+                            class="hidden items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer select-none"
+                        >
+                            <input
+                                type="checkbox"
+                                id="selectAllCheckbox"
+                                class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                onchange="toggleSelectAll()"
+                            />
+                            Select All Tickets
+                        </label>
+
+                        <x-button
+                            type="button"
+                            color="outline-red"
+                            icon="ti ti-trash"
+                            class="h-8 text-xs w-full sm:w-auto"
+                            id="deleteSelectedBtn"
+                            style="display: none;"
+                        >
+                            Delete Selected Tickets
+                        </x-button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-4">
+                <x-table
+                    class="mt-4"
                 :columns="[
                     'Reference',
                     'Requester',
@@ -79,11 +152,21 @@
                                 default => 'gray',
                             };
 
+                            $priorityIcon = match(strtolower($ticket->priority->priority_name ?? '')) {
+                                'critical' => 'ti ti-alert-circle',
+                                'high' => 'ti ti-circle-arrow-up',
+                                'medium' => 'ti ti-circle-half',
+                                'low' => 'ti ti-circle-arrow-down',
+                                default => 'ti ti-help-circle',
+                            };
+
                             $statusColor = match($ticket->ticket_status) {
-                                'Pending' => 'yellow',
-                                'Confirmed' => 'blue',
-                                'On Progress' => 'cyan',
-                                'Resolved' => 'green',
+                                'Pending' => 'orange',
+                                'Confirmed' => 'green',
+                                'On Progress' => 'yellow',
+                                'On Hold' => 'orange',
+                                'Request Reassignment' => 'orange',
+                                'Resolved' => 'blue',
                                 'Cancelled' => 'red',
                                 default => 'gray',
                             };
@@ -92,6 +175,8 @@
                                 'Pending' => 'ti ti-clock',
                                 'Confirmed' => 'ti ti-circle-check',
                                 'On Progress' => 'ti ti-loader',
+                                'On Hold' => 'ti ti-player-pause',
+                                'Request Reassignment' => 'ti ti-user-share',
                                 'Resolved' => 'ti ti-circle-check-filled',
                                 'Cancelled' => 'ti ti-circle-x',
                                 default => 'ti ti-help-circle',
@@ -100,52 +185,69 @@
                             $isAssigned = $ticket->assigned_to !== null;
                         @endphp
                         <tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">
-                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                            <td class="px-4 py-3 text-gray-900">
                                 {{ $ticket->ticket_ref_num }}
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                            <td class="px-4 py-3 text-gray-900">
                                 @if($ticket->requester->requester_type === 'Barangay')
-                                    {{ $ticket->requester->barangay->barangay_name ?? '-' }}
+                                    Barangay - {{ $ticket->requester->barangay->barangay_name ?? '-' }}
                                 @else
-                                    {{ $ticket->requester->division->division_name ?? '-' }}
+                                    Office ({{ $ticket->requester->division->office->office_name ?? '-' }}) - {{ $ticket->requester->division->division_name ?? '-' }}
                                 @endif
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3">
-                                <x-badge :label="$ticket->priority->priority_name ?? '-'" :color="$priorityColor" />
+                            <td class="px-4 py-3">
+                                <x-badge :label="$ticket->priority->priority_name ?? '-'" :color="$priorityColor" :icon="$priorityIcon" />
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3">
+                            <td class="px-4 py-3">
                                 <x-badge :label="$ticket->ticket_status" :color="$statusColor" :icon="$statusIcon" />
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3">
+                            <td class="px-4 py-3">
                                 @if($isAssigned)
-                                    <x-badge :label="$ticket->assignee->information->first_name . ' ' . $ticket->assignee->information->last_name" color="green" icon="ti ti-user" />
+                                    <x-badge label="Assigned" color="green" icon="ti ti-user" />
                                 @else
                                     <x-badge label="Unassigned" color="gray" icon="ti ti-user-off" />
                                 @endif
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3 text-gray-900">
+                            <td class="px-4 py-3 text-gray-900">
                                 {{ $ticket->created_at->setTimezone('Asia/Manila')->format('m/d/Y h:i A') }}
                             </td>
 
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out"
+                                    <input
+                                        type="checkbox"
+                                        class="ticket-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                        data-ticket-id="{{ $ticket->ticket_id }}"
+                                        data-ticket-status="{{ $ticket->ticket_status }}"
+                                        onchange="selectTicket(this)"
+                                        style="display: none;"
+                                    />
+                                    <x-action_btn
+                                        icon="ti ti-refresh"
+                                        color="blue"
                                         title="Update Ticket"
+                                        class="ticket-action-btn"
                                         data-modal-open="update-ticket-modal"
                                         data-ticket-id="{{ $ticket->ticket_id }}"
                                         data-ticket-ref="{{ $ticket->ticket_ref_num }}"
-                                        data-requester="{{ $ticket->requester->requester_type === 'Barangay' ? ($ticket->requester->barangay->barangay_name ?? '-') : ($ticket->requester->division->division_name ?? '-') }}"
+                                        data-requester="{{ $ticket->requester->requester_type === 'Barangay' ? 'Barangay - ' . ($ticket->requester->barangay->barangay_name ?? '-') : 'Office (' . ($ticket->requester->division->office->office_name ?? '-') . ') - ' . ($ticket->requester->division->division_name ?? '-') }}"
+                                        data-requesters-name="{{ $ticket->requesters_name ?: '-' }}"
                                         data-priority="{{ $ticket->priority->priority_name ?? '-' }}"
                                         data-status="{{ $ticket->ticket_status }}"
                                         data-description="{{ $ticket->description ?? '-' }}"
+                                        data-issue="{{ $ticket->issue->description ?? '-' }}"
+                                        data-category="{{ $ticket->issue->category->category_name ?? '-' }}"
                                         data-assigned="{{ $isAssigned ? $ticket->assignee->information->first_name . ' ' . $ticket->assignee->information->last_name : 'Unassigned' }}"
                                         data-assigned-id="{{ $ticket->assigned_to ?? '' }}"
                                         data-date="{{ $ticket->created_at->setTimezone('Asia/Manila')->format('m/d/Y h:i A') }}"
-                                    >
-                                        <i class="ti ti-refresh text-xs text-white"></i>
-                                    </button>
+                                    />
+                                    <x-action_btn
+                                        icon="ti ti-trash"
+                                        color="red"
+                                        title="Delete Ticket"
+                                        class="ticket-action-btn"
+                                        onclick="deleteSingleTicket({{ $ticket->ticket_id }}, '{{ $ticket->ticket_status }}')"
+                                    />
                                 </div>
                             </td>
                         </tr>
@@ -157,6 +259,8 @@
                 </x-slot:body>
 
             </x-table>
+                <div id="ticket-pagination" class="mt-4">{{ $tickets->links() }}</div>
+            </div>
 
         </x-card>
 
@@ -170,6 +274,12 @@
         width="max-w-lg"
     >
         <x-card color="dark" class="w-full p-4">
+
+            <div class="flex justify-between py-2 border-b border-gray-200">
+                <span class="text-xs text-gray-500">Date Submitted:</span>
+                <span id="modal-date" class="text-xs font-semibold text-gray-900"></span>
+            </div>
+
             <div class="flex justify-between py-2 border-b border-gray-200">
                 <span class="text-xs text-gray-500">Reference:</span>
                 <span id="modal-ticket-ref" class="text-xs font-semibold text-gray-900"></span>
@@ -180,14 +290,24 @@
                 <span id="modal-requester" class="text-xs font-semibold text-gray-900"></span>
             </div>
 
-            <div class="flex justify-between py-2 border-b border-gray-200">
-                <span class="text-xs text-gray-500">Description:</span>
-                <span id="modal-description" class="text-xs font-semibold text-gray-900 text-right max-w-[70%]"></span>
+            <div class="flex justify-between gap-4 py-2 border-b border-gray-200">
+                <span class="text-xs text-gray-500">Requester Name:</span>
+                <span id="modal-requesters-name" class="text-xs font-semibold text-gray-900 text-right break-words"></span>
             </div>
 
             <div class="flex justify-between py-2 border-b border-gray-200">
+                <span class="text-xs text-gray-500">Category:</span>
+                <span id="modal-category" class="text-xs font-semibold text-gray-900"></span>
+            </div>
+
+            <div class="flex justify-between py-2 border-b border-gray-200">
+                <span class="text-xs text-gray-500">Issue:</span>
+                <span id="modal-issue" class="text-xs font-semibold text-gray-900 text-right max-w-[70%]"></span>
+            </div>
+            
+            <div class="flex justify-between py-2 border-b border-gray-200">
                 <span class="text-xs text-gray-500">Priority:</span>
-                <span id="modal-priority" class="text-xs font-semibold text-gray-900"></span>
+                <span id="modal-priority"></span>
             </div>
 
             <div class="flex justify-between py-2 border-b border-gray-200">
@@ -201,12 +321,21 @@
             </div>
 
             <div class="flex justify-between py-2">
-                <span class="text-xs text-gray-500">Date Submitted:</span>
-                <span id="modal-date" class="text-xs font-semibold text-gray-900"></span>
+                <span class="text-xs text-gray-500">Description:</span>
+                <span id="modal-description" class="text-xs font-semibold text-gray-900 text-right max-w-[70%]"></span>
             </div>
+
         </x-card>
 
-        <div class="flex justify-end mt-4">
+        <div class="flex justify-end mt-4 gap-3">
+            <x-button
+                type="button"
+                color="outline-red"
+                icon="ti ti-circle-x"
+                class="cancel-btn"
+            >
+                Cancel Ticket
+            </x-button>
             <x-button
                 type="button"
                 color="outline-green"
@@ -289,135 +418,519 @@
         </form>
     </x-modal_form>
 
+    {{-- Cancel Ticket Modal --}}
+    <x-modal_form
+        id="cancel-ticket-modal"
+        title="Cancel Ticket"
+        icon="ti ti-circle-x"
+        width="max-w-sm"
+    >
+        <form onsubmit="return false;" id="cancel-ticket-form">
+            <input type="hidden" id="cancel-ticket-id">
+
+            <div class="mb-4">
+                <x-input_white
+                    name="cancellation_reason"
+                    type="text"
+                    placeholder="Enter Cancellation Reason"
+                    icon="ti ti-message"
+                    label="Enter Cancellation Reason"
+                />
+                <p id="cancel-reason-error" class="text-red-500 text-xs mt-1 hidden"></p>
+            </div>
+
+            <div class="flex w-full items-center justify-end gap-3">
+                <x-button
+                    type="button"
+                    color="outline-red"
+                    icon="ti ti-circle-x"
+                    onclick="submitCancelTicket()"
+                >
+                    Cancel Ticket
+                </x-button>
+            </div>
+        </form>
+    </x-modal_form>
+
     <x-loading_modal id="assign-loading" text="Assigning ticket..." />
     <x-success_modal id="assign-success" text="Ticket assigned successfully!" />
+    <x-loading_modal id="cancel-loading" text="Cancelling ticket..." />
+    <x-success_modal id="cancel-success" text="Ticket cancelled successfully!" />
 
-    <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            var pusherKey = document.querySelector('meta[name="reverb-key"]').getAttribute('content');
-            var pusherHost = document.querySelector('meta[name="reverb-host"]').getAttribute('content');
-            var pusherPort = document.querySelector('meta[name="reverb-port"]').getAttribute('content');
+    {{-- Delete Confirmation Modal --}}
+    <x-modal_form
+        id="delete-confirm-modal"
+        title="Delete Ticket"
+        icon="ti ti-alert-triangle"
+        width="max-w-sm"
+    >
+        <div class="text-center">
+            <p class="text-sm text-gray-600 mb-6">Are you sure you want to delete this ticket/s?</p>
+            <div class="flex justify-center gap-3">
+                <x-button
+                    type="button"
+                    color="outline-red"
+                    data-modal-close="delete-confirm-modal"
+                >
+                    No
+                </x-button>
+                <x-button
+                    type="button"
+                    color="outline-green"
+                    onclick="confirmDeleteSelected()"
+                >
+                    Yes
+                </x-button>
+            </div>
+        </div>
+    </x-modal_form>
 
-            var pusher = new Pusher(pusherKey, {
-                cluster: 'mt1',
-                wsHost: pusherHost,
-                wsPort: parseInt(pusherPort),
-                wssPort: parseInt(pusherPort),
-                forceTLS: false,
-                enabledTransports: ['ws'],
-                disableStats: true,
-            });
+    <x-loading_modal id="delete-loading" text="Deleting tickets..." />
+    <x-success_modal id="delete-success" text="Tickets deleted successfully!" />
 
-            var channel = pusher.subscribe('tickets');
-
-            channel.bind('new-ticket', function (data) {
-                var priorityColors = {
-                    'critical': 'red',
-                    'high': 'orange',
-                    'medium': 'yellow',
-                    'low': 'green'
-                };
-
-                var statusColors = {
-                    'Pending': 'yellow',
-                    'Confirmed': 'blue',
-                    'On Progress': 'cyan',
-                    'Resolved': 'green',
-                    'Cancelled': 'red'
-                };
-
-                var statusIcons = {
-                    'Pending': 'ti ti-clock',
-                    'Confirmed': 'ti ti-circle-check',
-                    'On Progress': 'ti ti-loader',
-                    'Resolved': 'ti ti-circle-check-filled',
-                    'Cancelled': 'ti ti-circle-x'
-                };
-
-                var priorityColor = priorityColors[(data.priority_name || '').toLowerCase()] || 'gray';
-                var statusColor = statusColors[data.ticket_status] || 'gray';
-                var statusIcon = statusIcons[data.ticket_status] || 'ti ti-help-circle';
-
-                var requesterName = data.requester_name || '-';
-                var assignedHtml = '<span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color: rgba(107, 114, 128, 0.10); color: #9ca3af; border-color: rgba(107, 114, 128, 0.30);"><i class="ti ti-user-off text-[0.7rem]"></i><span class="text-[0.7rem]">Unassigned</span></span>';
-
-                var date = new Date(data.created_at);
-                var options = { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hour12: true };
-                var timeStr = date.toLocaleTimeString('en-US', options);
-                var dateStr = (date.getMonth() + 1).toString().padStart(2, '0') + '/' + date.getDate().toString().padStart(2, '0') + '/' + date.getFullYear();
-                var formattedDate = dateStr + ' ' + timeStr;
-
-                var row = '<tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">' +
-                    '<td class="whitespace-nowrap px-4 py-3 text-gray-900">' + data.ticket_ref_num + '</td>' +
-                    '<td class="whitespace-nowrap px-4 py-3 text-gray-900">' + requesterName + '</td>' +
-                    '<td class="whitespace-nowrap px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color: rgba(' + (priorityColor === 'red' ? '239, 68, 68' : priorityColor === 'orange' ? '249, 115, 22' : priorityColor === 'yellow' ? '234, 179, 8' : priorityColor === 'green' ? '34, 197, 94' : '107, 114, 128') + ', 0.10); color: ' + (priorityColor === 'red' ? '#f87171' : priorityColor === 'orange' ? '#fb923c' : priorityColor === 'yellow' ? '#facc15' : priorityColor === 'green' ? '#4ade80' : '#9ca3af') + '; border-color: rgba(' + (priorityColor === 'red' ? '239, 68, 68' : priorityColor === 'orange' ? '249, 115, 22' : priorityColor === 'yellow' ? '234, 179, 8' : priorityColor === 'green' ? '34, 197, 94' : '107, 114, 128') + ', 0.30);"><span class="text-[0.7rem]">' + (data.priority_name || '-') + '</span></span></td>' +
-                    '<td class="whitespace-nowrap px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color: rgba(' + (statusColor === 'yellow' ? '234, 179, 8' : statusColor === 'blue' ? '59, 130, 246' : statusColor === 'cyan' ? '6, 182, 212' : statusColor === 'green' ? '34, 197, 94' : statusColor === 'red' ? '239, 68, 68' : '107, 114, 128') + ', 0.10); color: ' + (statusColor === 'yellow' ? '#facc15' : statusColor === 'blue' ? '#60a5fa' : statusColor === 'cyan' ? '#22d3ee' : statusColor === 'green' ? '#4ade80' : statusColor === 'red' ? '#f87171' : '#9ca3af') + '; border-color: rgba(' + (statusColor === 'yellow' ? '234, 179, 8' : statusColor === 'blue' ? '59, 130, 246' : statusColor === 'cyan' ? '6, 182, 212' : statusColor === 'green' ? '34, 197, 94' : statusColor === 'red' ? '239, 68, 68' : '107, 114, 128') + ', 0.30);"><i class="' + statusIcon + ' text-[0.7rem]"></i><span class="text-[0.7rem]">' + data.ticket_status + '</span></span></td>' +
-                    '<td class="whitespace-nowrap px-4 py-3">' + assignedHtml + '</td>' +
-                    '<td class="whitespace-nowrap px-4 py-3 text-gray-900">' + formattedDate + '</td>' +
-                    '<td class="px-4 py-3"><div class="flex items-center gap-1.5"><button type="button" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Update Ticket"><i class="ti ti-refresh text-xs text-white"></i></button></div></td>' +
-                    '</tr>';
-
-                var tbody = document.querySelector('table tbody');
-                var emptyRow = tbody.querySelector('td[colspan="6"]');
-                if (emptyRow) {
-                    tbody.innerHTML = row;
-                } else {
-                    tbody.insertAdjacentHTML('beforeend', row);
-                }
-            });
-        });
-    </script>
+    {{-- Cannot Delete Modal --}}
+    <x-modal_form
+        id="cannot-delete-modal"
+        title="Cannot Delete Ticket"
+        icon="ti ti-alert-circle"
+        width="max-w-sm"
+    >
+        <div class="text-center">
+            <div class="flex justify-center mb-4">
+                <div class="flex items-center justify-center w-14 h-14 rounded-full bg-red-100">
+                    <i class="ti ti-ban text-3xl text-red-500"></i>
+                </div>
+            </div>
+            <p class="text-sm text-gray-600 mb-1 font-semibold">This ticket cannot be deleted.</p>
+            <p class="text-xs text-gray-500 mb-6">Only tickets with <strong>Resolved</strong> or <strong>Cancelled</strong> status can be deleted.</p>
+            
+        </div>
+    </x-modal_form>
 
     <script>
-        document.addEventListener('click', function(event) {
-            var btn = event.target.closest('[data-modal-open="update-ticket-modal"]');
-            if (btn) {
-                var statusColors = {
-                    'Pending': 'yellow',
-                    'Confirmed': 'blue',
-                    'On Progress': 'cyan',
-                    'Resolved': 'green',
-                    'Cancelled': 'red'
-                };
-                var statusIcons = {
-                    'Pending': 'ti ti-clock',
-                    'Confirmed': 'ti ti-circle-check',
-                    'On Progress': 'ti ti-loader',
-                    'Resolved': 'ti ti-circle-check-filled',
-                    'Cancelled': 'ti ti-circle-x'
-                };
+        (function () {
+            var pColorKey = {
+                critical: 'red',
+                high: 'orange',
+                medium: 'yellow',
+                low: 'green'
+            };
 
-                var status = btn.getAttribute('data-status') || '-';
-                var statusColor = statusColors[status] || 'gray';
-                var statusIcon = statusIcons[status] || 'ti ti-help-circle';
+            var pMap = {
+                red: { bg: '239,68,68', c: '#f87171', ic: 'ti ti-alert-circle' },
+                orange: { bg: '249,115,22', c: '#fb923c', ic: 'ti ti-circle-arrow-up' },
+                yellow: { bg: '234,179,8', c: '#facc15', ic: 'ti ti-circle-half-vertical' },
+                green: { bg: '34,197,94', c: '#4ade80', ic: 'ti ti-circle-arrow-down' },
+                gray: { bg: '107,114,128', c: '#9ca3af', ic: 'ti ti-help-circle' }
+            };
 
+            var sColorKey = {
+                Pending: 'orange',
+                Confirmed: 'green',
+                'On Progress': 'yellow',
+                'On Hold': 'orange',
+                'Request Reassignment': 'reassign',
+                Resolved: 'blue',
+                Cancelled: 'red'
+            };
+
+            var sMap = {
+                orange: { bg: '249,115,22', c: '#fb923c', ic: 'ti ti-clock' },
+                green: { bg: '34,197,94', c: '#4ade80', ic: 'ti ti-circle-check' },
+                yellow: { bg: '234,179,8', c: '#facc15', ic: 'ti ti-loader' },
+                blue: { bg: '59,130,246', c: '#60a5fa', ic: 'ti ti-clipboard-check' },
+                red: { bg: '239,68,68', c: '#f87171', ic: 'ti ti-circle-x' },
+                reassign: { bg: '249,115,22', c: '#fb923c', ic: 'ti ti-user-share' },
+                gray: { bg: '107,114,128', c: '#9ca3af', ic: 'ti ti-help-circle' }
+            };
+
+            document.addEventListener('click', function (event) {
+                var btn = event.target.closest('[data-modal-open="update-ticket-modal"]');
+                if (!btn) return;
+
+                document.getElementById('modal-date').textContent = btn.getAttribute('data-date') || '-';
                 document.getElementById('modal-ticket-ref').textContent = btn.getAttribute('data-ticket-ref') || '-';
                 document.getElementById('modal-requester').textContent = btn.getAttribute('data-requester') || '-';
-                document.getElementById('modal-description').textContent = btn.getAttribute('data-description') || '-';
-                document.getElementById('modal-priority').textContent = btn.getAttribute('data-priority') || '-';
-                document.getElementById('modal-status').innerHTML = '<span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color: rgba(' + (statusColor === 'yellow' ? '234, 179, 8' : statusColor === 'blue' ? '59, 130, 246' : statusColor === 'cyan' ? '6, 182, 212' : statusColor === 'green' ? '34, 197, 94' : statusColor === 'red' ? '239, 68, 68' : '107, 114, 128') + ', 0.10); color: ' + (statusColor === 'yellow' ? '#facc15' : statusColor === 'blue' ? '#60a5fa' : statusColor === 'cyan' ? '#22d3ee' : statusColor === 'green' ? '#4ade80' : statusColor === 'red' ? '#f87171' : '#9ca3af') + '; border-color: rgba(' + (statusColor === 'yellow' ? '234, 179, 8' : statusColor === 'blue' ? '59, 130, 246' : statusColor === 'cyan' ? '6, 182, 212' : statusColor === 'green' ? '34, 197, 94' : statusColor === 'red' ? '239, 68, 68' : '107, 114, 128') + ', 0.30);"><i class="' + statusIcon + ' text-[0.7rem]"></i><span class="text-[0.7rem]">' + status + '</span></span>';
+                document.getElementById('modal-requesters-name').textContent = btn.getAttribute('data-requesters-name') || '-';
+                document.getElementById('modal-category').textContent = btn.getAttribute('data-category') || '-';
+                document.getElementById('modal-issue').textContent = btn.getAttribute('data-issue') || '-';
+                var priName = btn.getAttribute('data-priority') || '-';
+                var priKey = pColorKey[priName.toLowerCase()] || 'gray';
+                var priStyle = pMap[priKey] || pMap['gray'];
+                document.getElementById('modal-priority').innerHTML = '<span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color:rgba(' + priStyle.bg + ',0.10);color:' + priStyle.c + ';border-color:rgba(' + priStyle.bg + ',0.30)"><i class="' + priStyle.ic + ' text-[0.7rem]"></i><span class="text-[0.7rem]">' + priName + '</span></span>';
+
+                var stName = btn.getAttribute('data-status') || '-';
+                var stKey = sColorKey[stName] || 'gray';
+                var stStyle = sMap[stKey] || sMap['gray'];
+                document.getElementById('modal-status').innerHTML = '<span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap" style="background-color:rgba(' + stStyle.bg + ',0.10);color:' + stStyle.c + ';border-color:rgba(' + stStyle.bg + ',0.30)"><i class="' + stStyle.ic + ' text-[0.7rem]"></i><span class="text-[0.7rem]">' + stName + '</span></span>';
                 document.getElementById('modal-assigned').textContent = btn.getAttribute('data-assigned') || '-';
-                document.getElementById('modal-date').textContent = btn.getAttribute('data-date') || '-';
+                document.getElementById('modal-description').textContent = btn.getAttribute('data-description') || '-';
                 document.getElementById('assign-ticket-id').value = btn.getAttribute('data-ticket-id') || '';
                 window.currentTicketAssigned = btn.getAttribute('data-assigned') !== 'Unassigned';
                 window.currentAssignedStaffId = btn.getAttribute('data-assigned-id') || '';
+                window.currentTicketId = btn.getAttribute('data-ticket-id') || '';
+                window.currentTicketStatus = btn.getAttribute('data-status') || '';
+
+                var buttonsRow = document.querySelector('#update-ticket-modal .flex.justify-end.mt-4');
+                if (buttonsRow) {
+                    buttonsRow.classList.toggle('hidden', window.currentTicketStatus === 'Cancelled');
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                var assignBtn = event.target.closest('.assign-btn');
+                if (assignBtn) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeModal('update-ticket-modal');
+                    if (window.currentTicketAssigned) {
+                        openModal('reassign-confirm-modal');
+                    } else {
+                        openModal('assign-ticket-modal');
+                    }
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                var cancelBtn = event.target.closest('.cancel-btn');
+                if (cancelBtn) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeModal('update-ticket-modal');
+                    document.getElementById('cancel-ticket-id').value = window.currentTicketId || '';
+                    document.getElementById('cancel-reason-error').classList.add('hidden');
+                    var reasonInput = document.querySelector('[name="cancellation_reason"]');
+                    if (reasonInput) reasonInput.value = '';
+                    openModal('cancel-ticket-modal');
+                }
+            });
+
+            function bindEcho() {
+                if (!window.Echo) return false;
+
+                window.Echo.private('tickets')
+                    .listen('.new-ticket', refreshTicketTable)
+                    .listen('.ticket-assigned', refreshTicketTable)
+                    .listen('.ticket-status-updated', refreshTicketTable)
+                    .listen('.ticket-cancelled', refreshTicketTable)
+                    .listen('.ticket-soft-deleted', refreshTicketTable);
+
+                return true;
             }
+
+            if (!bindEcho()) window.addEventListener('app:echo-ready', bindEcho, { once: true });
+        })();
+
+        function deleteSingleTicket(ticketId, status) {
+            if (status === 'Pending' || status === 'Confirmed' || status === 'On Progress') {
+                openModal('cannot-delete-modal');
+                return;
+            }
+            window.pendingDeleteIds = [ticketId];
+            document.getElementById('delete-confirm-modal').classList.remove('hidden');
+            document.getElementById('delete-confirm-modal').classList.add('flex');
+        }
+
+        function confirmDeleteSelected() {
+            var ticketIds = window.pendingDeleteIds || Array.from(selectedTickets.keys());
+            window.pendingDeleteIds = null;
+            if (ticketIds.length === 0) return;
+
+            if (ticketIds.some(function (id) {
+                var row = document.querySelector('.ticket-checkbox[data-ticket-id="' + id + '"]');
+                var status = row ? row.dataset.ticketStatus : selectedTickets.get(id);
+                return status === 'Pending' || status === 'Confirmed' || status === 'On Progress';
+            })) {
+                closeModal('delete-confirm-modal');
+                openModal('cannot-delete-modal');
+                return;
+            }
+            closeModal('delete-confirm-modal');
+            openModal('delete-loading');
+
+            fetch('/admin/tickets/soft-delete', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ ticket_ids: ticketIds })
+            })
+            .then(function(r) { return r.json().then(function(body) { return { ok: r.ok, body: body }; }); })
+            .then(function(result) {
+                closeModal('delete-loading');
+                if (result.ok && result.body.success) {
+                    openModal('delete-success');
+                    setTimeout(function() {
+                        closeModal('delete-success');
+                        location.reload();
+                    }, 1500);
+                } else {
+                    openModal('cannot-delete-modal');
+                }
+            })
+            .catch(function() {
+                closeModal('delete-loading');
+                alert('An error occurred while deleting tickets.');
+            });
+        }
+
+        var selectMode = false;
+        var selectedTickets = new Map();
+        var selectedAll = false;
+        var ticketPage = @json($tickets->currentPage());
+        var ticketFilterRequest;
+        var ticketFilters;
+
+        function toggleSelectMode() {
+            selectMode = !selectMode;
+            var toggle = document.getElementById('selectTicketToggle');
+            var toggleSpan = toggle.querySelector('span');
+            var deleteBtn = document.getElementById('deleteSelectedBtn');
+            var deleteBtnSpan = deleteBtn.querySelector('span');
+            var selectAllLabel = document.getElementById('selectAllLabel');
+            var selectAllCheckbox = document.getElementById('selectAllCheckbox');
+            var checkboxes = document.querySelectorAll('.ticket-checkbox');
+            var actionBtns = document.querySelectorAll('.ticket-action-btn');
+
+            if (selectMode) {
+                toggleSpan.textContent = 'Cancel Selection';
+                toggle.classList.remove('border-blue-200', 'text-blue-600', 'bg-blue-50');
+                toggle.classList.add('border-red-200', 'text-red-600', 'bg-red-50');
+                selectAllLabel.classList.remove('hidden');
+                selectAllLabel.classList.add('inline-flex');
+                selectAllCheckbox.checked = false;
+                deleteBtn.style.display = '';
+                deleteBtnSpan.textContent = 'Delete Selected Tickets';
+                checkboxes.forEach(function(cb) { cb.style.display = ''; });
+                actionBtns.forEach(function(btn) { btn.style.display = 'none'; });
+            } else {
+                selectedTickets.clear();
+                selectedAll = false;
+                toggleSpan.textContent = 'Select Ticket';
+                toggle.classList.remove('border-red-200', 'text-red-600', 'bg-red-50');
+                toggle.classList.add('border-blue-200', 'text-blue-600', 'bg-blue-50');
+                selectAllLabel.classList.add('hidden');
+                selectAllLabel.classList.remove('inline-flex');
+                selectAllCheckbox.checked = false;
+                deleteBtn.style.display = 'none';
+                deleteBtnSpan.textContent = 'Delete Selected Tickets';
+                checkboxes.forEach(function(cb) { cb.style.display = 'none'; cb.checked = false; });
+                actionBtns.forEach(function(btn) { btn.style.display = ''; });
+            }
+
+            updateSelectedCount();
+        }
+
+        async function toggleSelectAll() {
+            var selectAllCheckbox = document.getElementById('selectAllCheckbox');
+            if (!selectAllCheckbox.checked) {
+                selectedTickets.clear();
+                selectedAll = false;
+                applySelectedTickets();
+                return;
+            }
+
+            var filters = ticketFilters;
+            selectAllCheckbox.disabled = true;
+            try {
+                var result = await requestTickets(Object.assign({}, filters, {selection: true}));
+                if (selectMode && filters === ticketFilters && result.success) {
+                    selectedTickets = new Map(Object.entries(result.selection).map(function (entry) {
+                        return [Number(entry[0]), entry[1]];
+                    }));
+                    selectedAll = selectedTickets.size > 0;
+                }
+            } catch (error) {
+                console.error('Unable to select tickets:', error);
+            } finally {
+                selectAllCheckbox.disabled = false;
+                applySelectedTickets();
+            }
+        }
+
+        function selectTicket(checkbox) {
+            var id = Number(checkbox.dataset.ticketId);
+            if (checkbox.checked) selectedTickets.set(id, checkbox.dataset.ticketStatus);
+            else selectedTickets.delete(id);
+            selectedAll = false;
+            updateSelectedCount();
+        }
+
+        function applySelectedTickets() {
+            document.querySelectorAll('.ticket-checkbox').forEach(function (checkbox) {
+                checkbox.checked = selectedTickets.has(Number(checkbox.dataset.ticketId));
+            });
+            updateSelectedCount();
+        }
+
+        function updateSelectedCount() {
+            var selected = selectedTickets.size;
+            var deleteBtn = document.getElementById('deleteSelectedBtn');
+            var deleteBtnSpan = deleteBtn.querySelector('span');
+            var selectAllCheckbox = document.getElementById('selectAllCheckbox');
+            selectAllCheckbox.checked = selectedAll;
+            selectAllCheckbox.indeterminate = selected > 0 && !selectedAll;
+            if (selectMode && selected > 0) {
+                deleteBtnSpan.textContent = 'Delete Selected Tickets (' + selected + ')';
+            } else if (selectMode) {
+                deleteBtnSpan.textContent = 'Delete Selected Tickets';
+            }
+        }
+
+        document.getElementById('deleteSelectedBtn').addEventListener('click', function() {
+            if (selectedTickets.size === 0) return;
+            window.pendingDeleteIds = Array.from(selectedTickets.keys());
+            document.getElementById('delete-confirm-modal').classList.remove('hidden');
+            document.getElementById('delete-confirm-modal').classList.add('flex');
         });
 
-        document.addEventListener('click', function(event) {
-            var assignBtn = event.target.closest('.assign-btn');
-            if (assignBtn) {
-                event.preventDefault();
-                event.stopPropagation();
-                closeModal('update-ticket-modal');
-                if (window.currentTicketAssigned) {
-                    openModal('reassign-confirm-modal');
-                } else {
-                    openModal('assign-ticket-modal');
-                }
+        var ticketTableRefreshTimer;
+
+        // Re-render the table through the same endpoint used by the filters so
+        // active search/filter choices and empty states stay correct.
+        function refreshTicketTable() {
+            clearTimeout(ticketTableRefreshTimer);
+            ticketTableRefreshTimer = setTimeout(function () { filterTickets(ticketPage); }, 150);
+        }
+
+        function readTicketFilters() {
+            var searchInput = document.querySelector('[name="search"]');
+            var assignedInput = document.querySelector('[name="assigned_filter"]');
+            var statusInput = document.querySelector('[name="status_filter"]');
+            var priorityInput = document.querySelector('[name="priority_filter"]');
+
+            var params = {};
+            if (searchInput && searchInput.value.trim()) params.search = searchInput.value.trim();
+            if (assignedInput && assignedInput.value) params.assigned = assignedInput.value;
+            if (statusInput && statusInput.value) params.status = statusInput.value;
+            if (priorityInput && priorityInput.value) params.priority = priorityInput.value;
+
+            return params;
+        }
+
+        function requestTickets(params, signal) {
+            return fetch(@json(route('admin.tickets.filter')), {
+                method: 'POST',
+                signal: signal,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify(params)
+            }).then(function (response) {
+                if (!response.ok) throw new Error('Ticket request failed.');
+                return response.json();
+            });
+        }
+
+        function filterTickets(page = 1) {
+            clearTimeout(ticketTableRefreshTimer);
+            var params = readTicketFilters();
+            if (JSON.stringify(params) !== JSON.stringify(ticketFilters)) {
+                selectedTickets.clear();
+                selectedAll = false;
+                ticketFilters = params;
+                updateSelectedCount();
+                page = 1;
             }
+
+            updateResetBtn();
+            if (ticketFilterRequest) ticketFilterRequest.abort();
+            var request = new AbortController();
+            ticketFilterRequest = request;
+            var tbody = document.querySelector('table tbody');
+            var navigation = document.getElementById('ticket-pagination');
+            tbody.setAttribute('aria-busy', 'true');
+            requestTickets(Object.assign({}, params, {page: page}), request.signal)
+            .then(function(data) {
+                if (ticketFilterRequest === request && data.success) {
+                    if (page > data.lastPage) {
+                        filterTickets(data.lastPage);
+                        return;
+                    }
+                    tbody.innerHTML = data.html;
+                    navigation.innerHTML = data.pagination;
+                    ticketPage = data.page;
+                    var url = new URL(window.location.href);
+                    ['search', 'assigned', 'status', 'priority', 'page'].forEach(function (key) {
+                        url.searchParams.delete(key);
+                    });
+                    Object.entries(params).forEach(function (entry) { url.searchParams.set(entry[0], entry[1]); });
+                    if (ticketPage > 1) url.searchParams.set('page', ticketPage);
+                    window.history.replaceState({}, '', url);
+
+                    if (selectMode) {
+                        document.querySelectorAll('.ticket-checkbox').forEach(function(cb) { cb.style.display = ''; });
+                        document.querySelectorAll('.ticket-action-btn').forEach(function(btn) { btn.style.display = 'none'; });
+                    }
+
+                    applySelectedTickets();
+                }
+            })
+            .catch(function(error) {
+                if (error.name !== 'AbortError') console.error(error);
+            }).finally(function () {
+                if (ticketFilterRequest === request) tbody.removeAttribute('aria-busy');
+            });
+        }
+
+        document.getElementById('ticket-pagination').addEventListener('click', function (event) {
+            var link = event.target.closest('a');
+            if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            filterTickets(Number(new URL(link.href).searchParams.get('page')) || 1);
         });
+
+        function updateResetBtn() {
+            var searchInput = document.querySelector('[name="search"]');
+            var assignedInput = document.querySelector('[name="assigned_filter"]');
+            var statusInput = document.querySelector('[name="status_filter"]');
+            var priorityInput = document.querySelector('[name="priority_filter"]');
+            var resetBtn = document.getElementById('resetFiltersBtn');
+
+            var hasFilter = (searchInput && searchInput.value.trim()) ||
+                (assignedInput && assignedInput.value) ||
+                (statusInput && statusInput.value) ||
+                (priorityInput && priorityInput.value);
+
+            if (hasFilter) {
+                resetBtn.classList.remove('hidden');
+                resetBtn.classList.add('inline-flex');
+            } else {
+                resetBtn.classList.add('hidden');
+                resetBtn.classList.remove('inline-flex');
+            }
+        }
+
+        function resetFilters() {
+            var searchInput = document.querySelector('[name="search"]');
+            var assignedInput = document.querySelector('[name="assigned_filter"]');
+            var statusInput = document.querySelector('[name="status_filter"]');
+            var priorityInput = document.querySelector('[name="priority_filter"]');
+
+            if (searchInput) searchInput.value = '';
+            if (assignedInput) {
+                assignedInput.value = '';
+                var root = assignedInput.closest('details[data-dropdown]');
+                if (root) window.xDropdownSelect(root, '');
+            }
+            if (statusInput) {
+                statusInput.value = '';
+                var root = statusInput.closest('details[data-dropdown]');
+                if (root) window.xDropdownSelect(root, '');
+            }
+            if (priorityInput) {
+                priorityInput.value = '';
+                var root = priorityInput.closest('details[data-dropdown]');
+                if (root) window.xDropdownSelect(root, '');
+            }
+
+            updateResetBtn();
+            filterTickets();
+        }
 
         function proceedToAssign() {
             closeModal('reassign-confirm-modal');
@@ -476,10 +989,8 @@
             .then(function(response) { return response.json(); })
             .then(function(data) {
                 closeModal('assign-loading');
-
                 if (data.success) {
                     openModal('assign-success');
-
                     setTimeout(function() {
                         closeModal('assign-success');
                         closeModal('update-ticket-modal');
@@ -491,14 +1002,88 @@
                     openModal('assign-ticket-modal');
                 }
             })
-            .catch(function(error) {
-                console.error('Error:', error);
+            .catch(function() {
                 closeModal('assign-loading');
                 errorEl.textContent = 'An error occurred while assigning the ticket.';
                 errorEl.classList.remove('hidden');
                 openModal('assign-ticket-modal');
             });
         }
+
+        function submitCancelTicket() {
+            var ticketId = document.getElementById('cancel-ticket-id').value;
+            var reasonInput = document.querySelector('[name="cancellation_reason"]');
+            var reason = reasonInput ? reasonInput.value.trim() : '';
+            var errorEl = document.getElementById('cancel-reason-error');
+
+            errorEl.classList.add('hidden');
+            errorEl.textContent = '';
+
+            if (!reason) {
+                errorEl.textContent = 'Cancellation reason is required.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            closeModal('cancel-ticket-modal');
+            openModal('cancel-loading');
+
+            var csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+            fetch('/admin/tickets/cancel', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                    ticket_id: ticketId,
+                    cancellation_reason: reason
+                })
+            })
+            .then(function(response) { return response.json(); })
+            .then(function(data) {
+                closeModal('cancel-loading');
+                if (data.success) {
+                    openModal('cancel-success');
+                    setTimeout(function() {
+                        closeModal('cancel-success');
+                        closeModal('update-ticket-modal');
+                        location.reload();
+                    }, 1500);
+                } else {
+                    errorEl.textContent = data.message || 'Failed to cancel ticket.';
+                    errorEl.classList.remove('hidden');
+                    openModal('cancel-ticket-modal');
+                }
+            })
+            .catch(function() {
+                closeModal('cancel-loading');
+                errorEl.textContent = 'An error occurred while cancelling the ticket.';
+                errorEl.classList.remove('hidden');
+                openModal('cancel-ticket-modal');
+            });
+        }
+
+        document.addEventListener('dropdown-change', function() {
+            updateResetBtn();
+            filterTickets();
+        });
+
+        var searchInput = document.querySelector('[name="search"]');
+        if (searchInput) {
+            searchInput.addEventListener('keyup', function(e) {
+                if (e.key === 'Enter') filterTickets();
+            });
+            searchInput.addEventListener('input', function() {
+                updateResetBtn();
+                if (!searchInput.value.trim()) filterTickets();
+            });
+        }
+
+        ticketFilters = readTicketFilters();
+        updateResetBtn();
     </script>
 
 @endsection

@@ -23,6 +23,7 @@ class Requester extends Model
 
     protected $fillable = [
         'requester_type',
+        'requesters_name',
         'barangay_id',
         'division_id',
         'status',

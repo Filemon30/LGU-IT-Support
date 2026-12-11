@@ -8,43 +8,41 @@ use App\Models\Category;
 use App\Models\Division;
 use App\Models\Issue;
 use App\Models\Office;
+use App\Models\PriorityLevel;
 use App\Models\Requester;
 use App\Models\Ticket;
+use App\Traits\SendsNotifications;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class SubmitRequestController extends Controller
 {
+    use SendsNotifications;
+
+    public const FORM_OPTIONS_CACHE = 'public-ticket-form.options';
+
     /**
      * Show the submit request form.
      */
     public function showSubmitRequestForm()
     {
-        $barangays = Barangay::where('key_status', 'Active')
-            ->orderBy('barangay_name')
-            ->get();
+        $options = Cache::remember(self::FORM_OPTIONS_CACHE, 60, fn () => [
+            'barangays' => Barangay::where('key_status', 'Active')->orderBy('barangay_name')
+                ->get(['barangay_id', 'barangay_name']),
+            'offices' => Office::where('status', 'Active')->orderBy('office_name')
+                ->get(['office_id', 'office_name']),
+            'divisions' => Division::where('status', 'Active')->where('key_status', 'Active')
+                ->whereHas('office', fn ($query) => $query->where('status', 'Active'))
+                ->orderBy('division_name')->get(['division_id', 'division_name', 'office_id']),
+            'categories' => Category::where('status', 'Active')->orderBy('category_name')
+                ->get(['category_id', 'category_name']),
+            'issues' => Issue::where('status', 'Active')->orderBy('description')
+                ->get(['issue_id', 'description', 'category_id']),
+        ]);
 
-        $offices = Office::orderBy('office_name')
-            ->get();
-
-        $divisions = Division::where('status', '!=', 'Disabled')
-            ->orderBy('division_name')
-            ->get();
-
-        $categories = Category::where('status', 'Active')
-            ->orderBy('category_name')
-            ->get();
-
-        $issues = Issue::where('status', 'Active')
-            ->orderBy('issue_name')
-            ->get();
-
-        return view('submit_request', compact(
-            'barangays',
-            'offices',
-            'divisions',
-            'categories',
-            'issues'
-        ));
+        return view('submit_request', $options);
     }
 
     /**
@@ -53,10 +51,11 @@ class SubmitRequestController extends Controller
     public function submitBarangay(Request $request)
     {
         $validator = \Validator::make($request->all(), [
-            'barangay_id' => 'required|exists:barangays,barangay_id',
-            'category_id' => 'required|exists:categories,category_id',
-            'issue_id' => 'required|exists:issues,issue_id',
-            'description' => 'required|string',
+            'barangay_id' => ['required', 'integer', Rule::exists('barangays', 'barangay_id')->where('key_status', 'Active')],
+            'requesters_name' => 'required|string|max:250',
+            'category_id' => ['required', 'integer', Rule::exists('categories', 'category_id')->where('status', 'Active')],
+            'issue_id' => ['required', 'integer', Rule::exists('issues', 'issue_id')->where('category_id', $request->integer('category_id'))->where('status', 'Active')],
+            'description' => 'required|string|max:10000',
             'secret_key' => 'required|string',
         ]);
 
@@ -73,47 +72,29 @@ class SubmitRequestController extends Controller
             return response()->json([
                 'success' => false,
                 'errors' => [
-                    'secret_key' => ['The secret key does not match this barangay.'],
+                    'secret_key' => ['Invalid Secret Key.'],
                 ],
             ], 422);
         }
 
-        $requester = Requester::where('barangay_id', $barangay->barangay_id)
-            ->where('status', 'Active')
-            ->first();
+        $issue = Issue::with('category')->findOrFail($request->issue_id);
+        $ticket = $this->createTicket($request, $issue, 'barangay_id', $barangay->barangay_id, 'Barangay');
 
-        if (! $requester) {
-            $requester = Requester::create([
-                'requester_type' => 'Barangay',
-                'barangay_id' => $barangay->barangay_id,
-                'status' => 'Active',
-            ]);
+        try {
+            event(new NewTicketSubmitted(
+                $ticket->ticket_ref_num,
+                $barangay->barangay_name,
+                'Barangay',
+                $issue->category->category_name,
+                $ticket->priority->priority_name ?? 'Medium',
+                'Pending',
+                $ticket->created_at->toDateTimeString()
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
         }
 
-        $issue = Issue::with('category')->findOrFail($request->issue_id);
-        $priorityLevelId = $issue->default_priority_level_id ?? 1;
-
-        $ticketRefNum = $this->generateTicketRefNum();
-
-        $ticket = Ticket::create([
-            'ticket_ref_num' => $ticketRefNum,
-            'requester_id' => $requester->requester_id,
-            'issue_id' => $request->issue_id,
-            'description' => $request->description,
-            'priority_level_id' => $priorityLevelId,
-            'ticket_status' => 'Pending',
-        ]);
-
-        event(new NewTicketSubmitted(
-            $ticket->ticket_ref_num,
-            $barangay->barangay_name,
-            'Barangay',
-            $issue->category->category_name,
-            $issue->issue_name,
-            $ticket->priority->priority_name ?? 'Medium',
-            'Pending',
-            $ticket->created_at->toDateTimeString()
-        ));
+        $this->notifyAllAdmins('New Ticket Submitted', 'Ticket '.$ticket->ticket_ref_num.' from Barangay - '.$barangay->barangay_name, null, route('admin.tickets.index', ['search' => $ticket->ticket_ref_num]));
 
         return response()->json([
             'success' => true,
@@ -128,10 +109,11 @@ class SubmitRequestController extends Controller
     public function submitOffice(Request $request)
     {
         $validator = \Validator::make($request->all(), [
-            'division_id' => 'required|exists:divisions,division_id',
-            'category_id' => 'required|exists:categories,category_id',
-            'issue_id' => 'required|exists:issues,issue_id',
-            'description' => 'required|string',
+            'division_id' => ['required', 'integer', Rule::exists('divisions', 'division_id')->where('status', 'Active')->where('key_status', 'Active')],
+            'requesters_name' => 'required|string|max:250',
+            'category_id' => ['required', 'integer', Rule::exists('categories', 'category_id')->where('status', 'Active')],
+            'issue_id' => ['required', 'integer', Rule::exists('issues', 'issue_id')->where('category_id', $request->integer('category_id'))->where('status', 'Active')],
+            'description' => 'required|string|max:10000',
             'secret_key' => 'required|string',
         ]);
 
@@ -144,6 +126,10 @@ class SubmitRequestController extends Controller
 
         $division = Division::with('office')->findOrFail($request->division_id);
 
+        if ($division->office?->status !== 'Active') {
+            return response()->json(['success' => false, 'errors' => ['division_id' => ['This office is not accepting requests.']]], 422);
+        }
+
         if (strtolower($request->secret_key) !== strtolower($division->secret_key_hash)) {
             return response()->json([
                 'success' => false,
@@ -153,44 +139,26 @@ class SubmitRequestController extends Controller
             ], 422);
         }
 
-        $requester = Requester::where('division_id', $division->division_id)
-            ->where('status', 'Active')
-            ->first();
-
-        if (! $requester) {
-            $requester = Requester::create([
-                'requester_type' => 'Office Division',
-                'division_id' => $division->division_id,
-                'status' => 'Active',
-            ]);
-        }
-
         $issue = Issue::with('category')->findOrFail($request->issue_id);
-        $priorityLevelId = $issue->default_priority_level_id ?? 1;
-
-        $ticketRefNum = $this->generateTicketRefNum();
-
-        $ticket = Ticket::create([
-            'ticket_ref_num' => $ticketRefNum,
-            'requester_id' => $requester->requester_id,
-            'issue_id' => $request->issue_id,
-            'description' => $request->description,
-            'priority_level_id' => $priorityLevelId,
-            'ticket_status' => 'Pending',
-        ]);
+        $ticket = $this->createTicket($request, $issue, 'division_id', $division->division_id, 'Office Division');
 
         $requesterName = $division->office->office_name.' - '.$division->division_name;
 
-        event(new NewTicketSubmitted(
-            $ticket->ticket_ref_num,
-            $requesterName,
-            'Office Division',
-            $issue->category->category_name,
-            $issue->issue_name,
-            $ticket->priority->priority_name ?? 'Medium',
-            'Pending',
-            $ticket->created_at->toDateTimeString()
-        ));
+        try {
+            event(new NewTicketSubmitted(
+                $ticket->ticket_ref_num,
+                $requesterName,
+                'Office Division',
+                $issue->category->category_name,
+                $ticket->priority->priority_name ?? 'Medium',
+                'Pending',
+                $ticket->created_at->toDateTimeString()
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        $this->notifyAllAdmins('New Ticket Submitted', 'Ticket '.$ticket->ticket_ref_num.' from Office - '.$requesterName, null, route('admin.tickets.index', ['search' => $ticket->ticket_ref_num]));
 
         return response()->json([
             'success' => true,
@@ -205,7 +173,8 @@ class SubmitRequestController extends Controller
     public function getDivisionsByOffice($officeId)
     {
         $divisions = Division::where('office_id', $officeId)
-            ->where('status', '!=', 'Disabled')
+            ->where('status', 'Active')->where('key_status', 'Active')
+            ->whereHas('office', fn ($query) => $query->where('status', 'Active'))
             ->orderBy('division_name')
             ->get(['division_id', 'division_name']);
 
@@ -219,10 +188,78 @@ class SubmitRequestController extends Controller
     {
         $issues = Issue::where('category_id', $categoryId)
             ->where('status', 'Active')
-            ->orderBy('issue_name')
-            ->get(['issue_id', 'issue_name']);
+            ->orderBy('description')
+            ->get(['issue_id', 'description']);
 
         return response()->json($issues);
+    }
+
+    /**
+     * Check if a secret key is disabled.
+     */
+    public function checkKeyStatus(Request $request)
+    {
+        $type = $request->input('type');
+        $secretKey = $request->input('secret_key');
+
+        if (! $type || ! $secretKey) {
+            return response()->json(['status' => 'active']);
+        }
+
+        if ($type === 'barangay') {
+            $barangay = Barangay::find($request->input('barangay_id'));
+            if (! $barangay) {
+                return response()->json(['status' => 'active']);
+            }
+            if (strtolower($secretKey) !== strtolower($barangay->secret_key_hash)) {
+                return response()->json(['status' => 'active']);
+            }
+
+            return response()->json(['status' => $barangay->key_status ?? 'Active']);
+        } else {
+            $division = Division::find($request->input('division_id'));
+            if (! $division) {
+                return response()->json(['status' => 'active']);
+            }
+            if (strtolower($secretKey) !== strtolower($division->secret_key_hash)) {
+                return response()->json(['status' => 'active']);
+            }
+
+            return response()->json(['status' => $division->key_status ?? 'Active']);
+        }
+    }
+
+    /**
+     * Save the organization requester and immutable ticket name together.
+     */
+    private function createTicket(Request $request, Issue $issue, string $organizationKey, int $organizationId, string $type): Ticket
+    {
+        return DB::transaction(function () use ($request, $issue, $organizationKey, $organizationId, $type) {
+            // Lock the organization to serialize requester creation for its unique key.
+            $organization = $organizationKey === 'barangay_id'
+                ? Barangay::lockForUpdate()->findOrFail($organizationId)
+                : Division::lockForUpdate()->findOrFail($organizationId);
+            abort_if($organization->key_status !== 'Active', 422, 'This secret key is disabled.');
+
+            $requester = Requester::firstOrCreate([$organizationKey => $organizationId], [
+                'requester_type' => $type, 'requesters_name' => $request->input('requesters_name'), 'status' => 'Active',
+            ]);
+            abort_if($requester->status !== 'Active', 422, 'This requester is disabled.');
+            $requester->update(['requesters_name' => $request->input('requesters_name')]);
+
+            $priority = $issue->default_priority_level_id ?? PriorityLevel::where('priority_name', 'Medium')->value('priority_level_id');
+            abort_if($priority === null, 422, 'Please contact an administrator to configure an issue priority.');
+
+            return Ticket::create([
+                'ticket_ref_num' => $this->generateTicketRefNum(),
+                'requester_id' => $requester->requester_id,
+                'requesters_name' => $request->input('requesters_name'),
+                'issue_id' => $issue->issue_id,
+                'description' => $request->input('description'),
+                'priority_level_id' => $priority,
+                'ticket_status' => 'Pending',
+            ]);
+        });
     }
 
     /**

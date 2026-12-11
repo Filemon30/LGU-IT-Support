@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AdminTransaction;
 use App\Models\Role;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserAccount;
 use App\Models\UserInformation;
+use App\Traits\LogsTransactions;
+use App\Traits\SendsNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -15,12 +17,25 @@ use Illuminate\Validation\ValidationException;
 
 class StaffController extends Controller
 {
+    use LogsTransactions, SendsNotifications;
+
     public function staffInformation(Request $request)
     {
         $user = User::with(['role', 'information', 'account'])
             ->findOrFail($request->input('id'));
 
-        return view('admin.staff.staff_information', compact('user'));
+        $tickets = Ticket::with([
+            'requester.barangay',
+            'requester.division.office',
+            'issue.category',
+            'priority',
+        ])
+            ->where('assigned_to', $user->user_id)
+            ->where('ticket_status', '!=', 'Soft Delete')
+            ->latest('created_at')
+            ->get();
+
+        return view('admin.staff.staff_information', compact('user', 'tickets'));
     }
 
     public function search(Request $request)
@@ -78,10 +93,12 @@ class StaffController extends Controller
 
     public function searchArchives(Request $request)
     {
+        User::purgeExpiredStaff();
+
         $search = $request->input('search', '');
 
         $query = User::with(['role', 'information'])
-            ->where('status', 'Archived');
+            ->where('status', 'Soft Delete');
 
         if ($search) {
             $query->where(function ($q) use ($search) {
@@ -99,13 +116,14 @@ class StaffController extends Controller
 
         foreach ($archived as $member) {
             $fullName = $member->information->last_name.', '.$member->information->first_name.' '.($member->information->middle_name ? $member->information->middle_name[0].'.' : '').' '.$member->information->suffix;
-            $remaining = max(0, 30 - intdiv($member->updated_at->diffInMilliseconds(now()), 86400000));
+            $remaining = $member->archive_remaining_days;
+            $remainingColor = $remaining <= 10 ? 'text-red-600' : 'text-gray-900';
 
             $html .= '<tr class="border-b border-gray-100 transition-colors hover:bg-gray-50">';
             $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.e($member->staff_ref_num).'</td>';
             $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.e($fullName).'</td>';
             $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.$member->updated_at->format('m/d/Y').'</td>';
-            $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.$remaining.' days</td>';
+            $html .= '<td class="whitespace-nowrap px-4 py-3 '.$remainingColor.'">'.$remaining.' days</td>';
             $html .= '<td class="px-4 py-3"><div class="flex items-center">';
             $html .= '<button type="button" data-modal-open="unarchive-confirmation-modal" data-id="'.$member->user_id.'" data-ref="'.e($member->staff_ref_num).'" data-name="'.e($fullName).'" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-green-600 hover:bg-green-700 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Unarchive Staff"><i class="ti ti-archive-off text-xs text-white"></i></button>';
             $html .= '</div></td>';
@@ -119,14 +137,16 @@ class StaffController extends Controller
         return response()->json(['success' => true, 'html' => $html, 'count' => $archived->count()]);
     }
 
-    public function staffArchives()
+    public function recycleBin()
     {
+        User::purgeExpiredStaff();
+
         $archived = User::with(['role', 'information'])
-            ->where('status', 'Archived')
+            ->where('status', 'Soft Delete')
             ->orderBy('updated_at', 'desc')
             ->get();
 
-        return view('admin.staff.staff_archives', compact('archived'));
+        return view('admin.staff.recycle_bin_staffs', compact('archived'));
     }
 
     public function validateStep(Request $request)
@@ -144,9 +164,9 @@ class StaffController extends Controller
                     'first' => ['required', 'string', 'max:100'],
                     'middle' => ['nullable', 'string', 'max:100'],
                     'suffix' => ['nullable', 'string', 'max:20'],
-                    'birthdate' => ['required', 'date'],
+                    'birthdate' => ['required', 'date', 'before_or_equal:'.today()->subYearsNoOverflow(18)->toDateString()],
                     'gender' => ['required', 'string', 'in:Male,Female,Other'],
-                    'contact' => ['required', 'string', 'max:20'],
+                    'contact' => ['required', 'string', 'regex:/\A[0-9]{11}\z/'],
                     'barangay' => ['required', 'string', 'max:255'],
                     'city' => ['required', 'string', 'max:255'],
                     'province' => ['required', 'string', 'max:255'],
@@ -156,9 +176,12 @@ class StaffController extends Controller
                     'last.required' => 'Last name is required.',
                     'first.required' => 'First name is required.',
                     'birthdate.required' => 'Birthdate is required.',
+                    'birthdate.before_or_equal' => 'Staff must be at least 18 years old.',
                     'gender.required' => 'Gender is required.',
                     'gender.in' => 'Invalid gender.',
                     'contact.required' => 'Contact number is required.',
+                    'contact.string' => 'Contact number must contain exactly 11 digits.',
+                    'contact.regex' => 'Contact number must contain exactly 11 digits.',
                     'barangay.required' => 'Barangay is required.',
 
                 ]);
@@ -224,9 +247,9 @@ class StaffController extends Controller
                 'first' => ['required', 'string', 'max:100'],
                 'middle' => ['nullable', 'string', 'max:100'],
                 'suffix' => ['nullable', 'string', 'max:20'],
-                'birthdate' => ['required', 'date'],
+                'birthdate' => ['required', 'date', 'before_or_equal:'.today()->subYearsNoOverflow(18)->toDateString()],
                 'gender' => ['required', 'string', 'in:Male,Female,Other'],
-                'contact' => ['required', 'string', 'max:20'],
+                'contact' => ['required', 'string', 'regex:/\A[0-9]{11}\z/'],
                 'barangay' => ['required', 'string', 'max:255'],
                 'city' => ['required', 'string', 'max:255'],
                 'province' => ['required', 'string', 'max:255'],
@@ -251,9 +274,12 @@ class StaffController extends Controller
                 'last.required' => 'Last name is required.',
                 'first.required' => 'First name is required.',
                 'birthdate.required' => 'Birthdate is required.',
+                'birthdate.before_or_equal' => 'Staff must be at least 18 years old.',
                 'gender.required' => 'Gender is required.',
                 'gender.in' => 'Invalid gender.',
                 'contact.required' => 'Contact number is required.',
+                'contact.string' => 'Contact number must contain exactly 11 digits.',
+                'contact.regex' => 'Contact number must contain exactly 11 digits.',
                 'barangay.required' => 'Barangay is required.',
                 'role_id.required' => 'Position is required.',
                 'role_id.in' => 'Invalid position.',
@@ -326,6 +352,8 @@ class StaffController extends Controller
             'Added new staff: '.$result->staff_ref_num
         );
 
+        $this->notifyAllAdmins('New Staff Added', 'Staff '.$result->staff_ref_num.' has been added', session('user_id'), route('admin.staff', ['search' => $result->staff_ref_num]));
+
         if ($request->expectsJson()) {
 
             $user = User::with(['role', 'information'])->find($result->user_id);
@@ -378,37 +406,55 @@ class StaffController extends Controller
 
         $user = User::findOrFail($request->input('user_id'));
         $oldStatus = $user->status;
-        $user->update(['status' => 'Archived']);
+        $user->changeAccountStatus('Soft Delete');
 
         $this->logTransaction(
             'Staff Status Updated',
             'User',
             $user->user_id,
-            'Archived staff: '.$user->staff_ref_num,
+            'Deleted staff: '.$user->staff_ref_num,
             ['status' => $oldStatus],
-            ['status' => 'Archived']
+            ['status' => 'Soft Delete']
         );
+
+        $this->notifyAllAdmins('Staff Deleted', 'Staff '.$user->staff_ref_num.' has been deleted', session('user_id'), route('admin.staff.recycle_bin', ['search' => $user->staff_ref_num]));
 
         if ($request->expectsJson()) {
 
             return response()->json([
                 'success' => true,
-                'message' => 'Staff archived successfully.',
+                'message' => 'Staff deleted successfully.',
             ]);
         }
 
         return redirect()
             ->route('admin.staff')
-            ->with('success', 'Staff archived successfully.');
+            ->with('success', 'Staff deleted successfully.');
     }
 
     public function unarchive(Request $request)
     {
+        User::purgeExpiredStaff();
+
         try {
 
             $request->validate([
                 'user_id' => ['required', 'integer', 'exists:users,user_id'],
             ]);
+
+            $user = DB::transaction(function () use ($request) {
+                $user = User::whereKey($request->input('user_id'))->lockForUpdate()->first();
+
+                if (! $user || $user->status !== 'Soft Delete' || $user->archive_remaining_days === 0) {
+                    throw ValidationException::withMessages([
+                        'user_id' => 'This staff account is no longer available for restoration.',
+                    ]);
+                }
+
+                $user->update(['status' => 'Active']);
+
+                return $user;
+            });
 
         } catch (ValidationException $e) {
 
@@ -419,30 +465,30 @@ class StaffController extends Controller
             ], 422);
         }
 
-        $user = User::findOrFail($request->input('user_id'));
-        $oldStatus = $user->status;
-        $user->update(['status' => 'Active']);
+        $oldStatus = 'Soft Delete';
 
         $this->logTransaction(
             'Staff Status Updated',
             'User',
             $user->user_id,
-            'Unarchived staff: '.$user->staff_ref_num,
+            'Restored staff: '.$user->staff_ref_num,
             ['status' => $oldStatus],
             ['status' => 'Active']
         );
+
+        $this->notifyAllAdmins('Staff Restored', 'Staff '.$user->staff_ref_num.' has been restored', session('user_id'), route('admin.staff', ['search' => $user->staff_ref_num]));
 
         if ($request->expectsJson()) {
 
             return response()->json([
                 'success' => true,
-                'message' => 'Staff unarchived successfully.',
+                'message' => 'Staff restored successfully.',
             ]);
         }
 
         return redirect()
-            ->route('admin.staff.staff_archives')
-            ->with('success', 'Staff unarchived successfully.');
+            ->route('admin.staff.recycle_bin')
+            ->with('success', 'Staff restored successfully.');
     }
 
     public function updatePassword(Request $request)
@@ -468,9 +514,11 @@ class StaffController extends Controller
         }
 
         $user = User::findOrFail($request->input('user_id'));
-        $user->account->update([
+        $user->account->forceFill([
             'password_hash' => Hash::make($request->input('password')),
-        ]);
+            'active_session_hash' => null,
+            'active_session_last_activity' => null,
+        ])->save();
 
         $this->logTransaction(
             'Staff Password Updated',
@@ -478,6 +526,8 @@ class StaffController extends Controller
             $user->user_id,
             'Updated password for staff: '.$user->staff_ref_num
         );
+
+        $this->notifyAllAdmins('Password Updated', 'Password updated for staff '.$user->staff_ref_num, session('user_id'), route('admin.staff', ['search' => $user->staff_ref_num]));
 
         if ($request->expectsJson()) {
 
@@ -516,7 +566,7 @@ class StaffController extends Controller
         $user = User::findOrFail($request->input('user_id'));
         $oldStatus = $user->status;
         $newStatus = $request->input('status');
-        $user->update(['status' => $newStatus]);
+        $user->changeAccountStatus($newStatus);
 
         $this->logTransaction(
             'Staff Status Updated',
@@ -527,32 +577,22 @@ class StaffController extends Controller
             ['status' => $newStatus]
         );
 
+        $this->notifyAllAdmins('Status Updated', 'Staff '.$user->staff_ref_num.' status changed from '.$oldStatus.' to '.$newStatus, session('user_id'), route('admin.staff', ['search' => $user->staff_ref_num]));
+
         if ($request->expectsJson()) {
 
             return response()->json([
                 'success' => true,
                 'message' => 'Status updated successfully.',
+                'staff' => [
+                    'user_id' => $user->user_id,
+                    'status' => $newStatus,
+                ],
             ]);
         }
 
         return redirect()
             ->route('admin.staff')
             ->with('success', 'Status updated successfully.');
-    }
-
-    private function logTransaction($actionType, $entityType, $entityId, $description = null, $oldValues = null, $newValues = null)
-    {
-        $refNum = str_pad(random_int(1, 9999999999), 10, '0', STR_PAD_LEFT);
-
-        AdminTransaction::create([
-            'admin_transaction_ref' => $refNum,
-            'handled_by' => session('user_id'),
-            'action_type' => $actionType,
-            'entity_type' => $entityType,
-            'entity_id' => $entityId,
-            'description' => $description,
-            'old_values' => $oldValues,
-            'new_values' => $newValues,
-        ]);
     }
 }

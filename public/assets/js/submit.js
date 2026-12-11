@@ -51,11 +51,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            fetch('/submit-request/divisions/' + officeId)
-                .then(function (response) { return response.json(); })
-                .then(function (data) {
-                    updateDropdown(divisionDetails, data, 'Select Division');
-                });
+            var divisions = window.submitRequestOptions.divisions.filter(function (division) {
+                return String(division.office_id) === String(officeId);
+            });
+            updateDropdown(divisionDetails, divisions, 'Select Division');
         });
     }
 
@@ -79,11 +78,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            fetch('/submit-request/issues/' + categoryId)
-                .then(function (response) { return response.json(); })
-                .then(function (data) {
-                    updateDropdown(issueDetails, data, 'Select Issue');
-                });
+            var issues = window.submitRequestOptions.issues.filter(function (issue) {
+                return String(issue.category_id) === String(categoryId);
+            });
+            updateDropdown(issueDetails, issues, 'Select Issue');
         });
     }
 
@@ -107,11 +105,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            fetch('/submit-request/issues/' + categoryId)
-                .then(function (response) { return response.json(); })
-                .then(function (data) {
-                    updateDropdown(issueDetails, data, 'Select Issue');
-                });
+            var issues = window.submitRequestOptions.issues.filter(function (issue) {
+                return String(issue.category_id) === String(categoryId);
+            });
+            updateDropdown(issueDetails, issues, 'Select Issue');
         });
     }
 
@@ -121,7 +118,7 @@ document.addEventListener('DOMContentLoaded', function () {
     | Clear errors on input/change
     |--------------------------------------------------------------------------
     */
-    document.querySelectorAll('textarea, input[type="password"]').forEach(function (el) {
+    document.querySelectorAll('textarea, input[type="password"], [name="brgy_full_name"], [name="city_full_name"]').forEach(function (el) {
         el.addEventListener('input', function () {
             clearError(this.getAttribute('name'));
         });
@@ -183,9 +180,52 @@ function clearAllErrors() {
     document.querySelectorAll('details[data-dropdown] summary').forEach(function (s) {
         s.style.borderColor = '';
     });
-    document.querySelectorAll('textarea, input[type="password"]').forEach(function (s) {
+    document.querySelectorAll('textarea, input[type="password"], [name="brgy_full_name"], [name="city_full_name"]').forEach(function (s) {
         s.style.borderColor = '';
     });
+}
+
+
+function clearForm() {
+    document.querySelectorAll('[name="brgy_full_name"], [name="city_full_name"]').forEach(function (input) {
+        input.value = '';
+    });
+    // Clear textareas
+    document.querySelectorAll('textarea').forEach(function (el) {
+        el.value = '';
+    });
+
+    // Clear password inputs
+    document.querySelectorAll('input[type="password"]').forEach(function (el) {
+        el.value = '';
+    });
+
+    // Reset radio buttons to barangay
+    var barangayRadio = document.getElementById('radio-barangay');
+    if (barangayRadio) {
+        barangayRadio.checked = true;
+    }
+
+    // Show barangay container, hide city office
+    var barangayContainer = document.getElementById('barangay-container');
+    var cityOfficeContainer = document.getElementById('city-office-container');
+    if (barangayContainer) barangayContainer.classList.remove('hidden');
+    if (cityOfficeContainer) cityOfficeContainer.classList.add('hidden');
+
+    // Reset all dropdowns
+    document.querySelectorAll('details[data-dropdown]').forEach(function (dd) {
+        var input = dd.querySelector('[data-dropdown-input]');
+        var label = dd.querySelector('[data-dropdown-label]');
+        if (input) input.value = '';
+        if (label) {
+            var placeholder = label.getAttribute('data-placeholder') || 'Select';
+            label.textContent = placeholder;
+        }
+        dd.removeAttribute('open');
+    });
+
+    // Clear all errors
+    clearAllErrors();
 }
 
 
@@ -224,6 +264,10 @@ function validateForm() {
     clearAllErrors();
 
     if (requestType === 'barangay') {
+        if (!document.querySelector('[name="brgy_full_name"]').value.trim()) {
+            showError('brgy_full_name', 'Full name is required.');
+            hasError = true;
+        }
         if (!getSelectedValue('barangay')) {
             showError('barangay', 'Barangay is required.');
             hasError = true;
@@ -249,6 +293,10 @@ function validateForm() {
             hasError = true;
         }
     } else {
+        if (!document.querySelector('[name="city_full_name"]').value.trim()) {
+            showError('city_full_name', 'Full name is required.');
+            hasError = true;
+        }
         if (!getSelectedValue('department_office')) {
             showError('department_office', 'Department/Office is required.');
             hasError = true;
@@ -329,60 +377,104 @@ function openConfirmModal() {
 
 function submitTicket() {
     var loading = document.getElementById('loading-submit-modal');
-    if (loading) {
-        loading.classList.remove('hidden');
-        loading.classList.add('flex');
-    }
-
     var csrfMeta = document.querySelector('meta[name="csrf-token"]');
     if (!csrfMeta) {
-        if (loading) {
-            loading.classList.add('hidden');
-            loading.classList.remove('flex');
-        }
         alert('CSRF token not found. Please refresh the page.');
         return;
     }
     var csrfToken = csrfMeta.getAttribute('content');
     var requestType = document.querySelector('input[name="request_type"]:checked').value;
 
-    var url, data;
+    if (loading) {
+        loading.classList.remove('hidden');
+        loading.classList.add('flex');
+    }
 
+    var checkData;
     if (requestType === 'barangay') {
-        url = '/submit-request/barangay';
-        data = {
-            barangay_id: getSelectedValue('barangay'),
-            category_id: getSelectedValue('brgy_category'),
-            issue_id: getSelectedValue('brgy_issue'),
-            description: document.querySelector('[name="brgy_description"]').value.trim(),
+        checkData = {
+            type: 'barangay',
             secret_key: document.querySelector('[name="brgy_secret_key"]').value,
+            barangay_id: getSelectedValue('barangay'),
         };
     } else {
-        url = '/submit-request/office';
-        data = {
-            division_id: getSelectedValue('division'),
-            category_id: getSelectedValue('city_category'),
-            issue_id: getSelectedValue('city_issue'),
-            description: document.querySelector('[name="city_description"]').value.trim(),
+        checkData = {
+            type: 'office',
             secret_key: document.querySelector('[name="city_secret_key"]').value,
+            division_id: getSelectedValue('division'),
         };
     }
 
-    fetch(url, {
+    fetch('/submit-request/check-key-status', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             'X-CSRF-TOKEN': csrfToken,
             'Accept': 'application/json',
         },
-        body: JSON.stringify(data),
+        body: JSON.stringify(checkData),
     })
     .then(function (response) {
+        if (!response.ok) {
+            return { status: 'active' };
+        }
+        return response.json();
+    })
+    .then(function (keyResult) {
+        if (keyResult.status === 'Disabled' || keyResult.status === 'disabled') {
+            if (loading) {
+                loading.classList.add('hidden');
+                loading.classList.remove('flex');
+            }
+            var disabledModal = document.getElementById('disabled-key-modal');
+            if (disabledModal) {
+                disabledModal.classList.remove('hidden');
+                disabledModal.classList.add('flex');
+            }
+            return null;
+        }
+
+        var url, data;
+        if (requestType === 'barangay') {
+            url = '/submit-request/barangay';
+            data = {
+                barangay_id: getSelectedValue('barangay'),
+                requesters_name: document.querySelector('[name="brgy_full_name"]').value.trim(),
+                category_id: getSelectedValue('brgy_category'),
+                issue_id: getSelectedValue('brgy_issue'),
+                description: document.querySelector('[name="brgy_description"]').value.trim(),
+                secret_key: document.querySelector('[name="brgy_secret_key"]').value,
+            };
+        } else {
+            url = '/submit-request/office';
+            data = {
+                division_id: getSelectedValue('division'),
+                requesters_name: document.querySelector('[name="city_full_name"]').value.trim(),
+                category_id: getSelectedValue('city_category'),
+                issue_id: getSelectedValue('city_issue'),
+                description: document.querySelector('[name="city_description"]').value.trim(),
+                secret_key: document.querySelector('[name="city_secret_key"]').value,
+            };
+        }
+
+        return fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+                'Accept': 'application/json',
+            },
+            body: JSON.stringify(data),
+        });
+    })
+    .then(function (response) {
+        if (!response) return null;
         return response.json().then(function (json) {
             return { status: response.status, json: json };
         });
     })
     .then(function (result) {
+        if (!result) return;
         setTimeout(function () {
             if (loading) {
                 loading.classList.add('hidden');
@@ -407,13 +499,20 @@ function submitTicket() {
                     successModal.classList.remove('hidden');
                     successModal.classList.add('flex');
                 }
+
+                clearForm();
             } else {
                 var errors = result.json.errors || {};
+                if (result.status !== 422 || Object.keys(errors).length === 0) {
+                    alert('Unable to confirm ticket submission. Please check your tickets before trying again or contact support.');
+                    return;
+                }
                 var requestType = document.querySelector('input[name="request_type"]:checked').value;
 
                 if (requestType === 'barangay') {
                     mapServerErrors(errors, {
                         'barangay_id': 'barangay',
+                        'requesters_name': 'brgy_full_name',
                         'category_id': 'brgy_category',
                         'issue_id': 'brgy_issue',
                         'description': 'brgy_description',
@@ -422,6 +521,7 @@ function submitTicket() {
                 } else {
                     mapServerErrors(errors, {
                         'division_id': 'division',
+                        'requesters_name': 'city_full_name',
                         'category_id': 'city_category',
                         'issue_id': 'city_issue',
                         'description': 'city_description',
@@ -433,11 +533,12 @@ function submitTicket() {
         }, 1500);
     })
     .catch(function (error) {
+        console.error('Submit error:', error);
         if (loading) {
             loading.classList.add('hidden');
             loading.classList.remove('flex');
         }
-        alert('An error occurred. Please try again.');
+        alert('Unable to confirm ticket submission. Please check your tickets before trying again or contact support.');
     });
 }
 
@@ -560,7 +661,7 @@ function updateDropdown(details, items, placeholder) {
     var input = details.querySelector('[data-dropdown-input]');
     var label = details.querySelector('[data-dropdown-label]');
 
-    var optionsContainer = details.querySelector('.absolute.z-20');
+    var optionsContainer = details.querySelector('.absolute');
 
     var existingButtons = optionsContainer.querySelectorAll('[data-dropdown-option]');
     existingButtons.forEach(function (btn) { btn.remove(); });
@@ -582,14 +683,15 @@ function updateDropdown(details, items, placeholder) {
 
     items.forEach(function (item) {
         var keys = Object.keys(item);
+        var displayLabel = item.description || item[keys[1]];
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.setAttribute('data-dropdown-option', '');
         btn.setAttribute('data-value', item[keys[0]]);
-        btn.setAttribute('data-label', item[keys[1]]);
+        btn.setAttribute('data-label', displayLabel);
         btn.className = 'flex w-full items-center whitespace-nowrap pr-3 text-left transition-colors h-9 p-2.5 text-sm';
         btn.style.color = details.style.getPropertyValue('--dd-text');
-        btn.textContent = item[keys[1]];
+        btn.textContent = displayLabel;
         btn.onmouseenter = function () { this.style.backgroundColor = details.style.getPropertyValue('--dd-hover'); };
         btn.onmouseleave = function () { this.style.backgroundColor = 'transparent'; };
         optionsContainer.appendChild(btn);

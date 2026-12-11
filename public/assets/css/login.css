@@ -1,612 +1,592 @@
-/* ========================================
-   BODY
-   ======================================== */
-
-body {
+.signin-page {
+    width: 100%;
     min-height: 100vh;
-    margin: 0;
-
-    background: linear-gradient(
-        90deg,
-        #071f45,
-        #020d1d,
-        #071f45,
-        #020d1d,
-        #071f45
-    );
-
-    background-size: 300% 100%;
-    animation: gradientPass 10s linear infinite;
-
-    font-family: 'Poppins', sans-serif;
-    color: #fff;
-}
-
-html {
-    scroll-behavior: smooth;
-}
-
-
-/* ========================================
-   BACKGROUND ANIMATION
-   ======================================== */
-
-@keyframes gradientPass {
-    0% {
-        background-position: 0% 50%;
-    }
-
-    100% {
-        background-position: 100% 50%;
-    }
-}
-
-
-/* ========================================
-   HEADER
-   ======================================== */
-
-header {
-    position: sticky;
-    top: 0;
-    z-index: 100;
-
-    background-color: #06162E;
-
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-
-    backdrop-filter: blur(6px);
-}
-
-header img {
-    width: 2.5rem;
-    height: 2.5rem;
-
-    border-radius: 0.7rem;
-
-    object-fit: cover;
-
-    border: 0;
-}
-
-header .text-lg {
-    font-size: 1.6rem;
-    line-height: 1;
-
-    letter-spacing: -0.04em;
-
-    font-weight: 700;
-}
-
-header .text-xs {
-    display: block;
-
-    color: rgba(255, 255, 255, 0.72);
-
-    letter-spacing: 0.13em;
-
-    text-transform: uppercase;
-
-    line-height: 1.2;
-}
-
-
-/* ========================================
-   ANIMATED DIVIDER
-   ======================================== */
-
-.animated-divider {
-    height: 2.5px;
-
-    background: linear-gradient(
-        90deg,
-        transparent,
-        rgba(63, 140, 255, 0.5),
-        transparent
-    );
-
-    margin: 2rem auto;
-
-    max-width: 600px;
-
-    animation: dividerPulse 3s ease-in-out infinite;
-}
-
-
-/* ========================================
-   FLOATING INPUT
-   ======================================== */
-
-.floating-input {
-    position: relative;
-
-    width: 100%;
-}
-
-
-/* ========================================
-   INPUT
-   ======================================== */
-
-.floating-input input {
-    width: 100%;
-    height: 2.6rem;
-
-    padding: 0 2rem;
-
-    border: 1px solid var(--input-stroke);
-
-    border-radius: 0.75rem;
-
-    background-color: var(--input-bg);
-
-    color: #ffffff;
-
-    font-family: 'Poppins', sans-serif;
-
-    font-size: 0.85rem;
-
-    outline: none;
-
-    appearance: none;
-    -webkit-appearance: none;
-
-    box-sizing: border-box;
-
-    transition:
-        border-color 0.2s ease,
-        box-shadow 0.2s ease,
-        background-color 0.2s ease,
-        color 0.2s ease;
-}
-
-
-/* ========================================
-   AUTOFILL
-   ======================================== */
-
-.floating-input input:-webkit-autofill,
-.floating-input input:-webkit-autofill:hover,
-.floating-input input:-webkit-autofill:focus,
-.floating-input input:-webkit-autofill:active {
-
-    -webkit-text-fill-color: #ffffff;
-
-    -webkit-box-shadow:
-        0 0 0 1000px var(--input-bg) inset;
-
-    box-shadow:
-        0 0 0 1000px var(--input-bg) inset;
-
-    border-color: var(--input-stroke);
-
-    transition:
-        background-color 9999s ease-in-out 0s;
-}
-
-
-/* ========================================
-   LEFT / RIGHT ICON PADDING
-   ======================================== */
-
-.floating-input.has-left-icon input {
-    padding-left: 2.5rem;
-}
-
-.floating-input.has-right-icon input {
-    padding-right: 2.5rem;
-}
-
-.floating-input.has-left-icon.has-right-icon input {
-    padding-left: 2.5rem;
-    padding-right: 2.5rem;
-}
-
-
-/* ========================================
-   PLACEHOLDER
-   ======================================== */
-
-.floating-input input::placeholder {
-    color: rgba(255, 255, 255, 0.45);
-
-    opacity: 1;
-
-    transition: opacity 0.2s ease;
-}
-
-.floating-input input:focus::placeholder {
-    opacity: 0;
-}
-
-
-/* ========================================
-   INPUT FOCUS
-   ======================================== */
-
-.floating-input input:focus {
-    border-color: var(--input-focus);
-
-    box-shadow:
-        0 0 0 1px var(--input-focus);
-
-    background-color: var(--input-bg);
-
-    color: #ffffff;
-}
-
-
-/* ========================================
-   FLOATING LABEL
-   ======================================== */
-
-.floating-input label {
-    position: absolute;
-
-    left: 0.75rem;
-    top: 0;
-
-    transform: translateY(-50%);
-
-    padding: 0 0.35rem;
-
-    background-color: var(--input-bg);
-
-    color: var(--input-stroke);
-
-    font-family: 'Poppins', sans-serif;
-
-    font-size: 0.72rem;
-
-    font-weight: 200;
-
-    line-height: 1;
-
-    pointer-events: none;
-
-    z-index: 4;
-
-    opacity: 0;
-
-    transition:
-        opacity 0.2s ease,
-        color 0.2s ease;
-}
-
-
-/* Label when focused */
-
-.floating-input input:focus + label {
-    opacity: 1;
-
-    color: #ffffff;
-}
-
-
-/* Label when input has value */
-
-.floating-input input:not(:placeholder-shown) + label {
-    opacity: 1;
-
-    color: #ffffff;
-}
-
-
-/* Label when focused + has value */
-
-.floating-input input:focus:not(:placeholder-shown) + label {
-    color: #ffffff;
-}
-
-
-/* ========================================
-   INPUT ICON
-   ======================================== */
-
-.floating-input .input-icon {
-    position: absolute;
-
-    top: 1.3rem;
-
-    transform: translateY(-50%);
 
     display: flex;
-
     align-items: center;
     justify-content: center;
 
-    width: 1.25rem;
-    height: 1.25rem;
+    padding: 30px 16px;
 
-    z-index: 3;
-
-    color: var(--input-icon);
-
-    font-size: 1rem;
-
-    line-height: 1;
-
-    pointer-events: none;
-
-    transition: color 0.2s ease;
+    box-sizing: border-box;
 }
 
+.signin-container {
+    width: 100%;
+    max-width: 900px;
+    min-height: 540px;
 
-/* Left icon */
+    display: grid;
+    grid-template-columns: 1fr 1fr;
 
-.floating-input .input-icon-left {
-    left: 0.75rem;
-}
+    background: #ffffff;
 
+    border: 1px solid #e5e7eb;
+    border-radius: 24px;
 
-/* Right icon */
-
-.floating-input .input-icon-right {
-    right: 0.75rem;
-}
-
-
-/* ========================================
-   ICON FOCUS
-   ======================================== */
-
-.floating-input input:focus ~ .input-icon {
-    color: var(--input-icon-focus);
-}
-
-.floating-input input:not(:placeholder-shown) ~ .input-icon {
-    color: var(--input-icon);
-}
-
-.floating-input input:focus:not(:placeholder-shown) ~ .input-icon {
-    color: var(--input-icon-focus);
-}
-
-
-/* ========================================
-   DISABLED
-   ======================================== */
-
-.floating-input input:disabled {
-    cursor: not-allowed;
-
-    opacity: 0.6;
-
-    background-color: var(--input-bg);
-
-    color: rgba(255, 255, 255, 0.5);
-}
-
-
-/* ========================================
-   READ ONLY
-   ======================================== */
-
-.floating-input input:read-only {
-    background-color: var(--input-bg);
-}
-
-
-/* ========================================
-   ERROR STATE
-   ======================================== */
-
-/* Red input border */
-
-.floating-input.input-error input {
-    border-color: #f87171;
+    overflow: hidden;
 
     box-shadow:
-        0 0 0 1px rgba(248, 113, 113, 0.35);
+        0 20px 50px rgba(0, 0, 0, 0.08),
+        0 8px 20px rgba(0, 0, 0, 0.04);
 }
 
 
-/* Red border even when focused */
+/* =========================
+    LEFT SIDE
+========================= */
 
-.floating-input.input-error input:focus {
-    border-color: #f87171;
+.signin-left {
+    position: relative;
 
-    box-shadow:
-        0 0 0 1px rgba(248, 113, 113, 0.35);
-}
-
-
-/* Red floating label */
-
-.floating-input.input-error input + label {
-    color: #f87171;
-}
-
-
-/* Red floating label while focused */
-
-.floating-input.input-error input:focus + label {
-    color: #f87171;
-}
-
-
-/* Red icons */
-
-.floating-input.input-error input ~ .input-icon {
-    color: #f87171;
-}
-
-
-/* ========================================
-   ERROR MESSAGE
-   ======================================== */
-
-/*
-   Hidden by default.
-   JavaScript only adds .input-error after
-   the Login button is clicked.
-*/
-
-.floating-input .input-error-message {
-    display: none;
+    display: flex;
+    flex-direction: column;
 
     align-items: center;
+    justify-content: flex-end;
 
-    gap: 0.25rem;
+    padding: 40px;
+    padding-bottom: 45px;
+
+    background-image:
+        linear-gradient(
+            to top,
+            #071F45 0%,
+            rgba(7, 31, 69, 0.90) 25%,
+            rgba(7, 31, 69, 0.50) 50%,
+            rgba(7, 31, 69, 0.15) 75%,
+            transparent 100%
+        ),
+        url('../images/city-hall.webp');
+
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    overflow: hidden;
+}
+
+
+
+/* =========================
+    LEFT DECORATION
+========================= */
+
+.signin-left::after {
+    content: "";
+
+    position: absolute;
+
+    width: 350px;
+    height: 350px;
+
+    bottom: -180px;
+    right: -150px;
+
+    background: rgba(255, 255, 255, 0.06);
+
+    border-radius: 50%;
+
+    z-index: 1;
+
+    pointer-events: none;
+}
+
+
+/* =========================
+    LEFT CONTENT
+========================= */
+
+.signin-left-content {
+    position: relative;
+    z-index: 2;
 
     width: 100%;
 
-    margin-top: 0.4rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 
-    padding-left: 0.25rem;
+    text-align: center;
 
-    color: #f87171;
+    /*
+     * Keeps the content away from the left edge.
+     */
+    padding-left: 20px;
+    padding-right: 10px;
 
-    font-family: 'Poppins', sans-serif;
+    box-sizing: border-box;
+}
 
-    font-size: 0.7rem;
+.signin-left-image {
+    width: 100%;
+    max-width: 330px;
 
-    font-weight: 400;
+    margin-bottom: 25px;
 
-    line-height: 1.2;
+    object-fit: contain;
+}
+
+.signin-left-title {
+    margin: 0;
+
+    color: #ffffff;
+
+    font-size: 1.5rem;
+    font-weight: 700;
+
+    line-height: 1.3;
+}
+
+.signin-left-description {
+    max-width: 340px;
+
+    margin: 10px 0 0;
+
+    color: rgba(255, 255, 255, 0.90);
+
+    font-size: 12px;
+    line-height: 1.7;
 }
 
 
-/*
-   Show error message only when
-   .input-error exists
-*/
+/* =========================
+    RIGHT SIDE
+========================= */
 
-.floating-input.input-error .input-error-message {
+.signin-right {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 45px 50px;
+
+    background: #ffffff;
+}
+
+.signin-form-wrapper {
+    width: 100%;
+    max-width: 340px;
+}
+
+
+/* =========================
+    LOGO
+========================= */
+
+.signin-logo {
+    width: 52px;
+    height: 52px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    margin-bottom: 18px;
+
+    background: #e0ebfd;
+
+    border: 1px solid #aac9fa;
+
+    border-radius: 14px;
+}
+
+.signin-logo img {
+    width: 36px;
+    height: 36px;
+
+    object-fit: contain;
+}
+
+
+/* =========================
+    HEADER
+========================= */
+
+.signin-heading {
+    margin: 0;
+
+    color: #1f2937;
+
+    font-size: 24px;
+    font-weight: 700;
+
+    line-height: 1.3;
+}
+
+.signin-subheading {
+    margin: 6px 0 25px;
+
+    color: #9ca3af;
+
+    font-size: 12px;
+
+    line-height: 1.6;
+}
+
+
+/* =========================
+    FORM
+========================= */
+
+.signin-field {
+    margin-bottom: 17px;
+}
+
+.signin-label {
+    display: block;
+
+    margin-bottom: 7px;
+
+    color: #4b5563;
+
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.signin-input-wrapper {
+    position: relative;
+}
+
+.signin-input-icon {
+    position: absolute;
+
+    top: 50%;
+    left: 13px;
+
+    transform: translateY(-50%);
+
+    color: #9ca3af;
+
+    font-size: 16px;
+
+    pointer-events: none;
+}
+
+.signin-input {
+    width: 100%;
+    height: 44px;
+
+    box-sizing: border-box;
+
+    padding: 0 13px 0 40px;
+
+    background: #ffffff;
+
+    border: 1px solid #d1d5db;
+
+    border-radius: 10px;
+
+    color: #374151;
+
+    font-size: 12px;
+
+    outline: none;
+
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.signin-input:hover {
+    border-color: #b3cdf8;
+}
+
+.signin-input:focus {
+    border-color: #132d57;
+
+    box-shadow:
+        0 0 0 3px rgba(38, 29, 168, 0.1);
+}
+
+.signin-input::placeholder {
+    color: #9ca3af;
+}
+
+.signin-input.is-invalid {
+    border-color: #ef4444;
+
+    box-shadow:
+        0 0 0 3px rgba(239, 68, 68, 0.10);
+}
+
+.signin-input.is-invalid:focus {
+    border-color: #071F45;
+
+    box-shadow:
+        0 0 0 3px rgba(29, 168, 85, 0.10);
+}
+
+
+/* =========================
+    ERROR MESSAGE
+========================= */
+
+.signin-error {
+    display: none;
+
+    align-items: center;
+    gap: 5px;
+
+    margin-top: 6px;
+
+    color: #ef4444;
+
+    font-size: 11px;
+}
+
+.signin-error.visible {
     display: flex;
 }
 
-
-/* Error icon */
-
-.floating-input .input-error-message > i {
-    font-size: 0.85rem;
+.signin-error i {
+    font-size: 13px;
 
     flex-shrink: 0;
 }
 
 
-/* Error text */
+/* =========================
+    FORGOT PASSWORD
+========================= */
 
-.floating-input .error-text {
-    color: #f87171;
+.forgot-password-wrapper {
+    display: flex;
+    justify-content: flex-end;
+
+    margin-top: -7px;
+    margin-bottom: 22px;
 }
 
+.forgot-password {
+    color: #071F45;
 
-/* ========================================
-   PASSWORD SHOW / HIDE
-   ======================================== */
+    font-size: 11px;
+    font-weight: 600;
 
-/*
-   Password eye icon is hidden
-   until the user types.
-*/
+    text-decoration: none;
 
-.floating-input.password-field .input-icon-right {
+    transition: color 0.2s ease;
     cursor: pointer;
+}
 
-    opacity: 0;
+.forgot-password:hover {
+    color: #071F45;
 
-    pointer-events: none;
-
-    transition:
-        opacity 0.2s ease,
-        color 0.2s ease;
+    text-decoration: underline;
 }
 
 
-/*
-   Show password eye when
-   password has a value.
-*/
+/* =========================
+    SIGN IN BUTTON
+========================= */
 
-.floating-input.password-field input:not(:placeholder-shown) ~ .input-icon-right {
-    opacity: 1;
+.signin-button {
+    width: 100%;
+    height: 44px;
 
-    pointer-events: auto;
-}
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 
+    gap: 8px;
 
-/* ========================================
-   LOGIN BUTTON
-   ======================================== */
+    background: #071F45;
 
-.login-button {
-    height: 2.6rem;
+    border: 1px solid #071F45;
 
-    background: rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+
+    color: #ffffff;
+
+    font-size: 12px;
+    font-weight: 600;
+
+    cursor: pointer;
 
     box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-
-    font-family: 'Poppins', sans-serif;
-
-    border: none;
-
-    cursor: pointer;
+        0 0 0 3px rgba(29, 168, 85, 0.10);
 
     transition:
         background-color 0.2s ease,
-        transform 0.15s ease,
+        border-color 0.2s ease,
+        transform 0.2s ease,
         box-shadow 0.2s ease;
 }
 
+.signin-button:hover {
+    background: #071F45;
 
-/* Login hover */
+    border-color: #071F45;
 
-.login-button:hover {
-    background: rgba(255, 255, 255, 0.12);
+    transform: translateY(-1px);
 
     box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.2),
-        0 8px 25px rgba(255, 255, 255, 0.15);
-
-    transform: translateY(-2px);
+        0 6px 14px rgba(29, 168, 85, 0.22);
 }
 
-
-/* Login active */
-
-.login-button:active {
+.signin-button:active {
     transform: translateY(0);
 }
 
+.signin-button.is-loading {
+    pointer-events: none;
 
-/* ========================================
-   SUBMIT REQUEST BUTTON
-   ======================================== */
+    opacity: 0.85;
+}
 
-.submit-button {
-    height: 2.6rem;
+.signin-btn-dots {
+    display: inline-flex;
 
-    background: linear-gradient(
-        135deg,
-        #3f8cff,
-        #2c51ec
-    );
+    gap: 4px;
+}
 
-    box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+.signin-btn-dots.hidden {
+    display: none;
+}
 
-    font-family: 'Poppins', sans-serif;
+.signin-btn-icon.hidden {
+    display: none;
+}
 
-    border: none;
+.signin-btn-dots span {
+    width: 5px;
+    height: 5px;
 
-    cursor: pointer;
+    border-radius: 50%;
 
-    transition:
-        background-color 0.2s ease,
-        transform 0.15s ease,
-        box-shadow 0.2s ease;
+    background: #ffffff;
+
+    animation: signinBounce 1.2s ease-in-out infinite;
+}
+
+.signin-btn-dots span:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.signin-btn-dots span:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+@keyframes signinBounce {
+    0%,
+    60%,
+    100% {
+        transform: translateY(0);
+    }
+
+    30% {
+        transform: translateY(-5px);
+    }
 }
 
 
-/* Submit hover */
+/* =========================
+    SIGN UP
+========================= */
 
-.submit-button:hover {
-    transform: translateY(-2px);
+.signup-footer {
+    margin-top: 23px;
 
-    box-shadow:
-        0 8px 20px rgba(63, 140, 255, 0.7),
-        0 0 20px rgba(82, 120, 255, 0.6);
+    text-align: center;
+
+    color: #9ca3af;
+
+    font-size: 11px;
+}
+
+.signup-link {
+    color: #071F45;
+
+    font-weight: 700;
+
+    text-decoration: none;
+
+    transition: color 0.2s ease;
+}
+
+.signup-link:hover {
+    color: #0b3f92;
+
+    text-decoration: underline;
+}
+
+
+/* =========================
+    RESPONSIVE
+========================= */
+
+@media (max-width: 768px) {
+
+    .signin-page {
+        padding: 20px 12px;
+    }
+
+    .signin-container {
+        max-width: 460px;
+
+        grid-template-columns: 1fr;
+
+        min-height: auto;
+
+        border-radius: 20px;
+    }
+
+    .signin-left {
+        min-height: 300px;
+
+        padding: 30px 25px;
+
+        /*
+         * On mobile, center the image again.
+         */
+        background-position: center center;
+    }
+
+    .signin-left-content {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .signin-left-image {
+        max-width: 220px;
+
+        margin-bottom: 15px;
+    }
+
+    .signin-left-title {
+        font-size: 20px;
+    }
+
+    .signin-left-description {
+        font-size: 11px;
+    }
+
+    .signin-right {
+        padding: 35px 28px;
+    }
+}
+
+
+@media (max-width: 400px) {
+
+    .signin-left {
+        min-height: 270px;
+
+        padding: 25px 20px;
+
+        background-position: center center;
+    }
+
+    .signin-left-image {
+        max-width: 190px;
+    }
+
+    .signin-right {
+        padding: 30px 20px;
+    }
+
+    .signin-heading {
+        font-size: 22px;
+    }
 }

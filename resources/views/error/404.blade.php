@@ -3,17 +3,28 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="{{ asset('assets/css/login.css') }}">
-    <link rel="icon" type="image/png" href="{{ asset('assets/images/biringan.png') }}">
+    <link rel="icon" type="image/webp" href="{{ asset('assets/images/biringan-mark.webp') }}">
 
-    <title>404 - Page Not Found</title>
+    <title>404 - Page Not Found | ENCHATECH</title>
 
     @vite([
+        'public/assets/css/login.css',
         'resources/css/app.css',
-        'resources/js/app.js'
     ])
+
+    <style>
+        html,
+        body {
+            min-height: 100%;
+            background-color: #06162E !important;
+        }
+
+        body {
+            color: #FFFFFF;
+        }
+    </style>
 </head>
-<body class="min-h-screen flex items-center justify-center">
+<body class="min-h-screen bg-[#06162E] antialiased flex items-center justify-center" style="background-color: #06162E; color: #FFFFFF;">
 
     <main class="w-full max-w-7xl grid md:grid-cols-[0.7fr_1.3fr] items-center gap-2 px-6 py-10">
 		<div class="text-center md:text-left">
@@ -22,13 +33,16 @@
 						404
 					</p>
 
-			<h1 class="text-4xl sm:text-xl font-bold text-white mt-2">
-				OOOps!!!
+			<h1 class="text-3xl sm:text-4xl font-bold text-white mt-4">
+				Page Not Found
 			</h1>
 
-			<p class="text-xs sm:text-sm text-gray-400 mt-3 leading-relaxed">
-				The page you are looking for doesn't exist or has been moved.
-				Check the URL or head back to the portal.
+			<p class="text-sm sm:text-base text-gray-400 mt-3 leading-relaxed max-w-md">
+				Sorry, we couldn't find the page you're trying to access. It may have been moved, deleted, or the URL may be incorrect.
+			</p>
+
+			<p class="text-xs text-gray-500 mt-3">
+				Please check the web address or return to the ENCHATECH portal.
 			</p>
 			
 			<a
@@ -37,13 +51,13 @@
 				style="background: linear-gradient(135deg, #3f8cff, #2c51ec); box-shadow: 0 4px 20px rgba(44, 81, 236, 0.4);"
 			>
 				<i class="ti ti-arrow-narrow-left text-lg"></i>
-				Back to Home
+				Return to Home
 			</a>
 
         </div>
 
         <div class="flex justify-center">
-            <svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" class="w-full max-w-3xl h-auto opacity-90" fill="none" style="--tblr-illustrations-primary: #066FD1; --tblr-illustrations-skin: #FFCB9D;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" class="w-full max-w-3xl h-auto opacity-90" fill="none" style="--tblr-illustrations-primary: #2C51EC; --tblr-illustrations-skin: #FFCB9D;">
             	<path d="M649.951 544.225C649.951 547.416 541.744 550 408.158 550C274.571 550 166.364 547.416 166.364 544.225C166.364 541.033 274.571 538.45 408.158 538.45C541.744 538.45 649.951 541.033 649.951 544.225Z" fill="#D6D8E2" opacity="0.5"/>
             	<path d="M528.978 234.498L523.507 262.614H459.981L465.301 235.562L459.981 234.498L399.495 541.945L404.814 543.009L410.437 514.286H473.963L468.492 541.945L473.811 543.009L534.298 235.41L528.978 234.498ZM522.443 267.933L511.349 324.164H447.823L458.918 267.933H522.443ZM435.665 385.714L446.76 329.483H510.285L499.191 385.714H435.665ZM498.279 391.185L487.185 447.416H423.659L434.753 391.185H498.279ZM411.501 508.966L422.595 452.735H486.121L475.027 508.966H411.501Z" fill="#232B41"/>
             	<path d="M578.522 458.663L569.404 411.854L534.45 234.346L528.978 235.41L534.298 262.31H470.924L465.453 234.346L459.981 235.41L520.468 543.009L525.939 541.945L520.468 514.438H583.842L589.465 543.009L594.936 541.945L578.522 458.663ZM471.988 268.085H535.361L546.304 324.164H482.93L471.988 268.085ZM484.146 329.635H547.519L558.462 385.714H495.088L484.146 329.635ZM496.304 391.337H559.677L565.453 420.517L570.772 447.264H507.246L496.304 391.337ZM519.404 508.966L508.462 452.887H571.836L572.14 454.407L572.747 457.599L582.778 508.966H519.404Z" fill="#A7AAB3"/>

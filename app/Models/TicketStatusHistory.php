@@ -18,7 +18,11 @@ class TicketStatusHistory extends Model
 
     protected $keyType = 'int';
 
-    public $timestamps = false;
+    // Let Laravel write created_at in the application timezone instead of
+    // relying on the database server clock, which may run in UTC.
+    public $timestamps = true;
+
+    public const UPDATED_AT = null;
 
     protected $fillable = [
         'ticket_id',

@@ -10,20 +10,15 @@
 
     <link
         rel="icon"
-        type="image/png"
-        href="{{ asset('assets/images/biringan.png') }}"
+        type="image/webp"
+        href="{{ asset('assets/images/biringan-mark.webp') }}"
     >
 
-    <link
-        rel="stylesheet"
-        href="{{ asset('assets/css/login.css') }}"
-    >
-
-    <title>401 - Unauthorized</title>
+    <title>401 - Authentication Required | ENCHATECH</title>
 
     @vite([
+        'public/assets/css/login.css',
         'resources/css/app.css',
-        'resources/js/app.js'
     ])
 </head>
 
@@ -85,11 +80,16 @@
                         viewBox="0 0 994.48 974.31"
                         class="block w-full h-auto"
                         role="img"
-                        aria-label="401 Unauthorized"
+                        aria-label="401 Authentication Required"
                     >
 
                         <defs>
-                            <style>
+                            <linearGradient id="errorCodeGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#FFFFFF" />
+                            <stop offset="100%" stop-color="#2C51EC" />
+                        </linearGradient>
+
+                        <style>
                                 .cls-1 {
                                     fill: #c5c6ca;
                                 }
@@ -143,7 +143,12 @@
                                 }
 
                                 .cls-14 {
-                                    fill: #066fd1;
+                                    fill: #2C51EC;
+                                }
+
+                                /* ENCHATECH brand color for the large 401 digits */
+                                .error-code {
+                                    fill: url(#errorCodeGradient);
                                 }
                             </style>
                         </defs>
@@ -356,17 +361,17 @@
                         {{-- 401 --}}
                         <g>
                             <polygon
-                                class="cls-13"
+                                class="error-code"
                                 points="108.29 189.67 150.38 189.67 150.38 150.51 180.75 150.51 180.75 115.35 150.38 115.35 150.38 80.45 109.62 80.45 109.62 115.35 59.72 115.35 141.06 3.2 95.77 3.2 7.86 121.47 7.86 150.51 108.29 150.51 108.29 189.67"
                             />
 
                             <path
-                                class="cls-13"
+                                class="error-code"
                                 d="M232.56,181.54c11.99,7.55,25.62,11.32,40.89,11.32s29.17-3.77,41.16-11.32c11.99-7.55,21.49-18.47,28.5-32.77,7.01-14.29,10.52-31.74,10.52-52.35s-3.51-38.05-10.52-52.35c-7.02-14.29-16.52-25.22-28.5-32.77-11.99-7.55-25.71-11.32-41.16-11.32s-28.9,3.78-40.89,11.32c-11.99,7.55-21.49,18.47-28.5,32.77-7.02,14.3-10.52,31.75-10.52,52.35s3.5,38.05,10.52,52.35c7.01,14.3,16.52,25.22,28.5,32.77Zm9.19-119.48c3.2-8.88,7.55-15.4,13.05-19.58,5.5-4.17,11.72-6.26,18.65-6.26,7.28,0,13.63,2.09,19.05,6.26,5.42,4.17,9.68,10.7,12.79,19.58,3.1,8.88,4.66,20.34,4.66,34.36s-1.56,25.49-4.66,34.36c-3.11,8.88-7.37,15.41-12.79,19.58-5.42,4.17-11.77,6.26-19.05,6.26s-13.15-2.09-18.65-6.26c-5.51-4.17-9.86-10.7-13.05-19.58-3.2-8.88-4.79-20.33-4.79-34.36s1.6-25.48,4.79-34.36Z"
                             />
 
                             <polygon
-                                class="cls-13"
+                                class="error-code"
                                 points="402.12 189.67 445.27 189.67 445.27 3.2 364.82 3.2 364.82 37.83 402.12 37.83 402.12 189.67"
                             />
                         </g>
@@ -468,8 +473,9 @@
 						mt-2
                     "
                 >
-                    You don't have permission to access this page.
-                    Please return to the home page and try again.
+                    You must be signed in to access this page.
+                    Your session may have expired, or you may not be authenticated.
+                    Please return to the ENCHATECH portal and sign in to continue.
                 </p>
 
             </div>
@@ -526,7 +532,7 @@
                 ></i>
 
                 <span>
-                    Back to Home
+                    Return to Home
                 </span>
 
             </a>

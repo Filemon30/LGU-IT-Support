@@ -17,6 +17,8 @@ return [
 
     'default' => env('BROADCAST_CONNECTION', 'null'),
 
+    'queue_events' => env('BROADCAST_QUEUE_EVENTS', false),
+
     /*
     |--------------------------------------------------------------------------
     | Broadcast Connections

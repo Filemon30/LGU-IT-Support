@@ -1,14 +1,21 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\BarangayController;
+use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DivisionController;
 use App\Http\Controllers\Admin\OfficeController;
+use App\Http\Controllers\Admin\ReportsController;
+use App\Http\Controllers\Admin\ServicesController;
+use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
+use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\SessionLifecycleController;
 use App\Http\Controllers\SubmitRequestController;
 use App\Http\Controllers\TrackRequestController;
-use App\Http\Controllers\Admin\TicketController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -26,6 +33,9 @@ Route::get('/track-request', [TrackRequestController::class, 'trackRequest'])
 Route::post('/track-request', [TrackRequestController::class, 'trackSubmit'])
     ->name('track.submit');
 
+Route::post('/api/track-ticket', [TrackRequestController::class, 'trackSubmit'])
+    ->name('track.api');
+
 Route::get('/submit-request', [SubmitRequestController::class, 'showSubmitRequestForm'])
     ->name('submit.request');
 
@@ -41,6 +51,9 @@ Route::get('/submit-request/divisions/{officeId}', [SubmitRequestController::cla
 Route::get('/submit-request/issues/{categoryId}', [SubmitRequestController::class, 'getIssuesByCategory'])
     ->name('submit.issues');
 
+Route::post('/submit-request/check-key-status', [SubmitRequestController::class, 'checkKeyStatus'])
+    ->name('submit.check_key_status');
+
 /*
 |--------------------------------------------------------------------------
 | Login
@@ -53,7 +66,7 @@ Route::get('/login', [AuthController::class, 'showLoginForm'])
 
 Route::post('/login', [AuthController::class, 'login'])
     ->name('login.store')
-    ->middleware('session.auth:guest');
+    ->middleware(['session.auth:guest', 'throttle:login']);
 
 /*
 |--------------------------------------------------------------------------
@@ -65,6 +78,15 @@ Route::post('/login', [AuthController::class, 'login'])
 */
 
 Route::middleware('session.auth')->group(function () {
+
+    Route::post('/session/heartbeat', [SessionLifecycleController::class, 'heartbeat'])
+        ->name('session.heartbeat');
+
+    Route::post('/session/tab-close', [SessionLifecycleController::class, 'tabClose'])
+        ->name('session.tab.close');
+
+    Route::post('/session/broadcasting/auth', [AuthController::class, 'authorizeBroadcast'])
+        ->name('session.broadcasting.auth');
 
     /*
     |--------------------------------------------------------------------------
@@ -84,19 +106,33 @@ Route::middleware('session.auth')->group(function () {
             Route::get('/', [PageController::class, 'tickets'])
                 ->name('index');
 
+            Route::post('/{ticket}/status', [PageController::class, 'updateTicketStatus'])
+                ->name('update-status');
+
+            Route::post('/{ticket}/reassignment', [PageController::class, 'requestReassignment'])
+                ->name('request-reassignment');
+
         });
 
-    Route::get('/knowledge', [PageController::class, 'knowledge'])
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])
         ->middleware('not.admin')
-        ->name('knowledge');
+        ->name('notifications.markAsRead');
 
-    Route::get('/notifications', [PageController::class, 'notifications'])
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])
         ->middleware('not.admin')
-        ->name('notifications');
+        ->name('notifications.markAllAsRead');
+
+    Route::get('/notifications/unread-count', [NotificationController::class, 'getUnreadCount'])
+        ->middleware('not.admin')
+        ->name('notifications.unreadCount');
 
     Route::get('/profile', [PageController::class, 'profile'])
         ->middleware('not.admin')
         ->name('profile');
+
+    Route::post('/profile/password', [AccountController::class, 'updatePassword'])
+        ->middleware(['not.admin', 'throttle:6,1'])
+        ->name('profile.password');
 
     Route::get('/settings', [PageController::class, 'settings'])
         ->middleware('not.admin')
@@ -120,7 +156,7 @@ Route::middleware('session.auth')->group(function () {
         ->middleware('admin')
         ->group(function () {
 
-            Route::get('/dashboard', [PageController::class, 'adminDashboard'])
+            Route::get('/dashboard', [DashboardController::class, 'index'])
                 ->name('dashboard');
 
             Route::prefix('tickets')
@@ -133,28 +169,44 @@ Route::middleware('session.auth')->group(function () {
                     Route::post('/assign', [TicketController::class, 'assign'])
                         ->name('assign');
 
+                    Route::post('/cancel', [TicketController::class, 'cancel'])
+                        ->name('cancel');
+
+                    Route::post('/soft-delete', [TicketController::class, 'softDelete'])
+                        ->name('soft-delete');
+
                     Route::post('/filter', [TicketController::class, 'filter'])
                         ->name('filter');
 
-                    Route::get('/dashboard', [PageController::class, 'adminTicketDashboard'])
+                    Route::get('/dashboard', [DashboardController::class, 'ticketDashboard'])
                         ->name('dashboard');
 
-                    Route::get('/poll', [PageController::class, 'pollNewTickets'])
+                    Route::get('/poll', [DashboardController::class, 'pollNewTickets'])
                         ->name('poll');
 
                 });
 
-            Route::get('/knowledge', [PageController::class, 'adminKnowledge'])
-                ->name('knowledge');
+            Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])
+                ->name('notifications.markAsRead');
 
-            Route::get('/notifications', [PageController::class, 'adminNotifications'])
-                ->name('notifications');
+            Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])
+                ->name('notifications.markAllAsRead');
+
+            Route::get('/notifications/unread-count', [NotificationController::class, 'getUnreadCount'])
+                ->name('notifications.unreadCount');
 
             Route::get('/profile', [PageController::class, 'adminProfile'])
                 ->name('profile');
 
+            Route::post('/profile/password', [AccountController::class, 'updatePassword'])
+                ->middleware('throttle:6,1')
+                ->name('profile.password');
+
             Route::get('/settings', [PageController::class, 'adminSettings'])
                 ->name('settings');
+
+            Route::post('/settings', [SettingsController::class, 'update'])
+                ->name('settings.update');
 
             Route::get('/history', [PageController::class, 'adminHistory'])
                 ->name('history');
@@ -189,9 +241,9 @@ Route::middleware('session.auth')->group(function () {
             Route::get('/staff/staff_information',
                 [StaffController::class, 'staffInformation'])
                 ->name('staff.staff_information');
-            Route::get('/staff/staff_archives',
-                [StaffController::class, 'staffArchives'])
-                ->name('staff.staff_archives');
+            Route::get('/staff/recycle-bin',
+                [StaffController::class, 'recycleBin'])
+                ->name('staff.recycle_bin');
 
             Route::get('/barangays', [PageController::class, 'barangays'])
                 ->name('barangays');
@@ -223,11 +275,32 @@ Route::middleware('session.auth')->group(function () {
                 [DivisionController::class, 'update'])
                 ->name('offices.divisions.update');
 
-            Route::get('/services', [PageController::class, 'services'])
+            Route::get('/services', [ServicesController::class, 'index'])
                 ->name('services');
 
-            Route::get('/reports', [PageController::class, 'reports'])
+            Route::get('/services/{categoryId}/issues', [ServicesController::class, 'issues'])
+                ->name('services.issues');
+
+            Route::get('/services/{categoryId}/recycle-bin', [ServicesController::class, 'recycleBin'])
+                ->name('services.recycle_bin');
+
+            Route::post('/services/{categoryId}/recycle-bin/{issueId}/restore', [ServicesController::class, 'restoreIssue'])
+                ->name('services.restore_issue');
+
+            Route::post('/services/store-category', [ServicesController::class, 'storeCategory'])
+                ->name('services.store-category');
+
+            Route::post('/services/{categoryId}/store-issue', [ServicesController::class, 'storeIssue'])
+                ->name('services.store-issue');
+
+            Route::post('/services/{categoryId}/issues/{issueId}/delete', [ServicesController::class, 'deleteIssue'])
+                ->name('services.delete-issue');
+
+            Route::get('/reports', [ReportsController::class, 'index'])
                 ->name('reports');
+
+            Route::get('/reports/export', [ReportsController::class, 'export'])
+                ->name('reports.export');
 
         });
 
@@ -239,7 +312,7 @@ Route::middleware('session.auth')->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::get('/logout', [AuthController::class, 'logout'])
+Route::post('/logout', [AuthController::class, 'logout'])
     ->name('logout');
 
 /*

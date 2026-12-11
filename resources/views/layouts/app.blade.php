@@ -11,16 +11,29 @@
     >
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="broadcast-auth-url" content="{{ route('session.broadcasting.auth') }}">
+    <meta name="reverb-key" content="{{ config('broadcasting.connections.reverb.key') }}">
+    <meta name="reverb-host" content="{{ config('broadcasting.connections.reverb.options.host') }}">
+    <meta name="reverb-port" content="{{ config('broadcasting.connections.reverb.options.port') }}">
+
+    @if (config('session.browser_lifecycle.enabled'))
+        <meta name="session-heartbeat-url" content="{{ route('session.heartbeat') }}">
+        <meta name="session-close-url" content="{{ route('session.tab.close') }}">
+        <meta name="session-login-url" content="{{ route('login') }}">
+        <meta name="session-logout-url" content="{{ route('logout') }}">
+        <meta name="session-heartbeat-interval" content="{{ (int) config('session.browser_lifecycle.heartbeat_interval') }}">
+        <meta name="session-close-grace" content="{{ (int) config('session.browser_lifecycle.close_grace') }}">
+    @endif
 
     <link
         rel="icon"
-        type="image/png"
-        href="{{ asset('assets/images/biringan.png') }}"
+        type="image/webp"
+        href="{{ asset('assets/images/biringan-mark.webp') }}"
     >
 
     <title>
         @yield('title', 'Dashboard')
-        - City of Biringan IT Support
+        - {{ $systemSettings->system_name }}
     </title>
 
     @yield('head')
@@ -31,6 +44,10 @@
     ])
 
     <script src="{{ asset('assets/js/app.js') }}"></script>
+
+    @if (config('session.browser_lifecycle.enabled'))
+        <script src="{{ asset('assets/js/session-lifecycle.js') }}" defer></script>
+    @endif
 
 </head>
 
@@ -115,7 +132,7 @@
 
                 <img
                     src="{{ asset('assets/images/biringan-sm.png') }}"
-                    alt="IT Support logo"
+                    alt="EnchantaTech logo"
                     class="
                         h-11
                         w-11
@@ -154,7 +171,7 @@
                             text-gray-400
                         "
                     >
-                        IT SUPPORT TICKETING SYSTEM
+                        ENCHANTATECH IT SUPPORT
                     </span>
 
                 </div>
@@ -262,7 +279,7 @@
                     data-sidebar-btn
                     data-ajax-nav
                     data-sidebar-link
-                    :active="request()->routeIs('admin.services')"
+                    :active="request()->routeIs('admin.services*')"
                 />
 
             @endif
@@ -280,31 +297,6 @@
                 :active="$isAdmin ? request()->routeIs('admin.tickets.index') : request()->routeIs('tickets.index')"
             />
 
-
-            {{-- Knowledge Base --}}
-
-            <x-side_nav_btn
-                icon="ti ti-book-2"
-                label="Knowledge Base"
-                href="{{ $isAdmin ? route('admin.knowledge') : route('knowledge') }}"
-                data-sidebar-btn
-                data-ajax-nav
-                data-sidebar-link
-                :active="$isAdmin ? request()->routeIs('admin.knowledge') : request()->routeIs('knowledge')"
-            />
-
-
-            {{-- Notifications --}}
-
-            <x-side_nav_btn
-                icon="ti ti-bell"
-                label="Notifications"
-                href="{{ $isAdmin ? route('admin.notifications') : route('notifications') }}"
-                data-sidebar-btn
-                data-ajax-nav
-                data-sidebar-link
-                :active="$isAdmin ? request()->routeIs('admin.notifications') : request()->routeIs('notifications')"
-            />
 
 
             {{-- Reports --}}
@@ -328,7 +320,7 @@
 
             <x-side_nav_btn
                 icon="ti ti-history"
-                label="History"
+                :label="$isAdmin ? 'Activity Logs' : 'History'"
                 href="{{ $isAdmin ? route('admin.history') : route('history') }}"
                 data-sidebar-btn
                 data-ajax-nav
@@ -402,7 +394,7 @@
             class="
                 sticky
                 top-0
-                z-10
+                z-30
                 flex
                 h-16
                 shrink-0
@@ -476,347 +468,100 @@
 
                 @php
 
-                    $notifications = [
+                    $notificationQuery = \App\Models\Notification::where('user_id', session('user_id'));
 
-                        [
-                            'unread' => true,
-                            'icon' => 'ti ti-ticket',
-                            'color' => 'text-blue-600 bg-blue-50',
-                            'title' => 'New ticket submitted',
-                            'body' => 'Printer not working at Barangay Hall.',
-                            'time' => '5m ago',
-                        ],
+                    $notificationStats = (clone $notificationQuery)
+                        ->where('notification_status', 'Unread')
+                        ->selectRaw('COUNT(*) as unread')
+                        ->selectRaw('COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) as recent', [now()->subHours(24)])
+                        ->first();
 
-                        [
-                            'unread' => true,
-                            'icon' => 'ti ti-circle-check',
-                            'color' => 'text-green-600 bg-green-50',
-                            'title' => 'Ticket #1042 resolved',
-                            'body' => 'Wi-Fi access point replaced.',
-                            'time' => '1h ago',
-                        ],
+                    $unreadCount = (int) ($notificationStats->unread ?? 0);
+                    $newCount = (int) ($notificationStats->recent ?? 0);
 
-                        [
-                            'unread' => true,
-                            'icon' => 'ti ti-message',
-                            'color' => 'text-amber-600 bg-amber-50',
-                            'title' => 'New comment',
-                            'body' => 'Admin commented on ticket #1039.',
-                            'time' => '3h ago',
-                        ],
-
-                        [
-                            'unread' => false,
-                            'icon' => 'ti ti-user-plus',
-                            'color' => 'text-purple-600 bg-purple-50',
-                            'title' => 'New staff account',
-                            'body' => 'IT Staff account was created.',
-                            'time' => '1d ago',
-                        ],
-
-                        [
-                            'unread' => false,
-                            'icon' => 'ti ti-refresh',
-                            'color' => 'text-gray-600 bg-gray-100',
-                            'title' => 'Ticket #1035 updated',
-                            'body' => 'Status changed to In Progress.',
-                            'time' => '2d ago',
-                        ],
-
-                    ];
-
-                    $unreadCount = count(
-                        array_filter(
-                            $notifications,
-                            fn ($notification) =>
-                                $notification['unread']
-                        )
-                    );
+                    $notifications = (clone $notificationQuery)
+                        ->orderBy('created_at', 'desc')
+                        ->orderByDesc('notification_id')
+                        ->limit(50)
+                        ->get();
 
                 @endphp
 
 
-                <details class="group relative">
+                <button
+                    type="button"
+                    id="notif-bell-btn"
+                    title="Notifications"
+                    class="
+                        relative
+                        flex
+                        h-9
+                        w-9
+                        cursor-pointer
+                        select-none
+                        items-center
+                        justify-center
+                        rounded-full
+                        text-gray-600
+                        transition-colors
+                        hover:bg-gray-100
+                        hover:text-gray-900
+                    "
+                >
 
-                    <summary
-                        title="Notifications"
-                        class="
-                            relative
-                            flex
-                            h-9
-                            w-9
-                            cursor-pointer
-                            select-none
-                            list-none
-                            items-center
-                            justify-center
-                            rounded-full
-                            text-gray-600
-                            transition-colors
-                            hover:bg-gray-100
-                            hover:text-gray-900
-                            [&::-webkit-details-marker]:hidden
-                        "
-                    >
+                    <i class="ti ti-bell text-xl"></i>
 
-                        <i class="ti ti-bell text-xl"></i>
+                    @if ($unreadCount > 0)
 
-                        @if ($unreadCount > 0)
-
-                            <span
-                                class="
-                                    absolute
-                                    -right-0.5
-                                    -top-0.5
-                                    flex
-                                    h-4
-                                    min-w-4
-                                    items-center
-                                    justify-center
-                                    rounded-full
-                                    bg-red-500
-                                    px-1
-                                    text-[10px]
-                                    font-bold
-                                    leading-none
-                                    text-white
-                                "
-                            >
-                                {{ $unreadCount }}
-                            </span>
-
-                        @endif
-
-                    </summary>
-
-
-                    <div
-                        class="
-                            fixed
-                            left-1/2
-                            top-16
-                            z-20
-                            w-[calc(100vw-2rem)]
-                            max-w-sm
-                            -translate-x-1/2
-                            rounded-lg
-                            border
-                            border-gray-200
-                            bg-white
-                            shadow-lg
-                            sm:absolute
-                            sm:left-auto
-                            sm:right-0
-                            sm:top-full
-                            sm:w-80
-                            sm:max-w-none
-                            sm:translate-x-0
-                        "
-                    >
-
-                        <div
+                        <span
+                            id="notif-unread-badge"
                             class="
+                                absolute
+                                -right-0.5
+                                -top-0.5
                                 flex
-                                h-11
-                                items-center
-                                justify-between
-                                rounded-t-lg
-                                border-b
-                                border-gray-200
-                                px-4
-                            "
-                        >
-
-                            <div class="flex items-center gap-2">
-
-                                <span
-                                    class="
-                                        text-sm
-                                        font-bold
-                                        text-gray-900
-                                    "
-                                >
-                                    Notifications
-                                </span>
-
-                                <span
-                                    class="
-                                        rounded-full
-                                        bg-red-50
-                                        px-1.5
-                                        py-0.5
-                                        text-[10px]
-                                        font-bold
-                                        text-red-600
-                                    "
-                                >
-                                    {{ $unreadCount }} new
-                                </span>
-
-                            </div>
-
-                            <button
-                                type="button"
-                                class="
-                                    text-xs
-                                    font-medium
-                                    text-[#071f45]
-                                    hover:underline
-                                "
-                            >
-                                Mark all as read
-                            </button>
-
-                        </div>
-
-
-                        <div
-                            class="
-                                max-h-[55vh]
-                                overflow-y-auto
-                                sm:max-h-72
-                            "
-                        >
-
-                            @foreach ($notifications as $notification)
-
-                                <a
-                                    href="#"
-                                    class="
-                                        flex
-                                        items-start
-                                        gap-3
-                                        px-4
-                                        py-3
-                                        transition-colors
-                                        {{ $notification['unread']
-                                            ? 'bg-[#eef4ff] hover:bg-[#e3edff]'
-                                            : 'hover:bg-gray-50' }}
-                                    "
-                                >
-
-                                    <span
-                                        class="
-                                            flex
-                                            h-8
-                                            w-8
-                                            shrink-0
-                                            items-center
-                                            justify-center
-                                            rounded-full
-                                            {{ $notification['color'] }}
-                                        "
-                                    >
-                                        <i
-                                            class="{{ $notification['icon'] }} text-base"
-                                        ></i>
-                                    </span>
-
-
-                                    <span
-                                        class="
-                                            flex
-                                            min-w-0
-                                            flex-col
-                                        "
-                                    >
-
-                                        <span
-                                            class="
-                                                flex
-                                                items-center
-                                                gap-1.5
-                                            "
-                                        >
-
-                                            <span
-                                                class="
-                                                    truncate
-                                                    text-sm
-                                                    text-gray-900
-                                                    {{ $notification['unread']
-                                                        ? 'font-bold'
-                                                        : 'font-semibold' }}
-                                                "
-                                            >
-                                                {{ $notification['title'] }}
-                                            </span>
-
-                                            @if ($notification['unread'])
-
-                                                <span
-                                                    class="
-                                                        h-1.5
-                                                        w-1.5
-                                                        shrink-0
-                                                        rounded-full
-                                                        bg-blue-500
-                                                    "
-                                                ></span>
-
-                                            @endif
-
-                                        </span>
-
-
-                                        <span
-                                            class="
-                                                mt-0.5
-                                                line-clamp-2
-                                                text-xs
-                                                text-gray-500
-                                            "
-                                        >
-                                            {{ $notification['body'] }}
-                                        </span>
-
-
-                                        <span
-                                            class="
-                                                mt-1
-                                                text-[10px]
-                                                uppercase
-                                                tracking-wide
-                                                text-gray-400
-                                            "
-                                        >
-                                            {{ $notification['time'] }}
-                                        </span>
-
-                                    </span>
-
-                                </a>
-
-                            @endforeach
-
-                        </div>
-
-
-                        <a
-                            href="{{ $isAdmin ? route('admin.notifications') : route('notifications') }}"
-                            data-ajax-nav
-                            class="
-                                flex
-                                h-10
+                                h-4
+                                min-w-4
                                 items-center
                                 justify-center
-                                gap-2
-                                rounded-b-lg
-                                border-t
-                                border-gray-200
-                                text-sm
-                                font-medium
-                                text-[#071f45]
-                                transition-colors
-                                hover:bg-gray-50
+                                rounded-full
+                                bg-red-500
+                                px-1
+                                text-[10px]
+                                font-bold
+                                leading-none
+                                text-white
                             "
                         >
-                            View all notifications
-                        </a>
+                            {{ $unreadCount }}
+                        </span>
 
-                    </div>
+                    @else
 
-                </details>
+                        <span
+                            id="notif-unread-badge"
+                            class="
+                                absolute
+                                -right-0.5
+                                -top-0.5
+                                hidden
+                                h-4
+                                min-w-4
+                                items-center
+                                justify-center
+                                rounded-full
+                                bg-red-500
+                                px-1
+                                text-[10px]
+                                font-bold
+                                leading-none
+                                text-white
+                            "
+                        ></span>
+
+                    @endif
+
+                </button>
 
 
                 <div class="h-6 w-px bg-gray-200"></div>
@@ -911,7 +656,7 @@
                             absolute
                             right-0
                             top-full
-                            z-20
+                            z-40
                             w-48
                             rounded-lg
                             border
@@ -922,28 +667,33 @@
                         "
                     >
 
-                        <a
-                            href="{{ route('logout') }}"
-                            class="
-                                flex
-                                h-10
-                                items-center
-                                gap-3
-                                px-4
-                                text-sm
-                                text-red-600
-                                transition-colors
-                                hover:bg-red-50
-                            "
-                        >
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button
+                                type="submit"
+                                class="
+                                    flex
+                                    h-10
+                                    w-full
+                                    cursor-pointer
+                                    items-center
+                                    gap-3
+                                    px-4
+                                    text-sm
+                                    text-red-600
+                                    transition-colors
+                                    hover:bg-red-50
+                                "
+                            >
 
-                            <i class="ti ti-logout text-lg"></i>
+                                <i class="ti ti-logout text-lg"></i>
 
-                            <span>
-                                Logout
-                            </span>
+                                <span>
+                                    Logout
+                                </span>
 
-                        </a>
+                            </button>
+                        </form>
 
                     </div>
 
@@ -1014,7 +764,526 @@
             backdrop.addEventListener('click', closeSidebar);
         }
     });
+
+    // Toast Container — positioned top-right below header (h-16) so it never overlaps the user dropdown
+    var toastContainer = document.createElement('div');
+    toastContainer.id = 'toast-container';
+    toastContainer.className = 'fixed right-4 z-[9999] flex flex-col gap-3 pointer-events-none';
+    toastContainer.style.top = '72px';
+    document.body.appendChild(toastContainer);
+
+    function showToast(title, message, type) {
+        type = type || 'info';
+
+        var iconBgColors = {
+            info: 'bg-blue-100',
+            success: 'bg-green-100',
+            warning: 'bg-amber-100',
+            error: 'bg-red-100',
+        };
+        var iconTextColors = {
+            info: 'text-blue-600',
+            success: 'text-green-600',
+            warning: 'text-amber-600',
+            error: 'text-red-600',
+        };
+        var iconBg = iconBgColors[type] || iconBgColors.info;
+        var iconColor = iconTextColors[type] || iconTextColors.info;
+
+        var toast = document.createElement('div');
+        toast.className = 'pointer-events-auto shadow-lg w-80 rounded-lg border border-gray-200 bg-white px-5 py-5 relative';
+        toast.style.transform = 'translateX(120%)';
+        toast.style.opacity = '0';
+        toast.style.transition = 'all 0.3s ease-out';
+
+        toast.innerHTML =
+            '<button class="absolute top-2 right-2 text-gray-400 hover:text-gray-600 transition-colors toast-close">' +
+                '<i class="ti ti-x text-sm"></i>' +
+            '</button>' +
+            '<div class="flex items-center gap-3">' +
+                '<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ' + iconBg + '">' +
+                    '<i class="ti ti-bell text-xl ' + iconColor + '"></i>' +
+                '</span>' +
+                '<div class="flex-1 min-w-0 pr-4">' +
+                    '<h5 class="text-sm font-semibold text-gray-900">' + title + '</h5>' +
+                    '<p class="text-xs text-gray-600 mt-0.5 line-clamp-2">' + message + '</p>' +
+                '</div>' +
+            '</div>';
+
+        toast.querySelector('.toast-close').onclick = function() { toast.remove(); };
+
+        toastContainer.appendChild(toast);
+
+        requestAnimationFrame(function() {
+            toast.style.transform = 'translateX(0)';
+            toast.style.opacity = '1';
+        });
+
+        setTimeout(function() {
+            toast.style.transform = 'translateX(120%)';
+            toast.style.opacity = '0';
+            setTimeout(function() { toast.remove(); }, 300);
+        }, 5000);
+    }
+
+    // Click notification → mark as read, then navigate
+    document.addEventListener('click', function(e) {
+        var link = e.target.closest('.notif-link');
+        if (!link) return;
+
+        e.preventDefault();
+
+        var notifId = link.dataset.notifId;
+        var notifUrl = link.getAttribute('href');
+        var csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+        var markReadUrl = '{{ $isAdmin ? route("admin.notifications.markAsRead", ":id") : route("notifications.markAsRead", ":id") }}'.replace(':id', notifId);
+
+        fetch(markReadUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': csrfToken,
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        }).then(function() {
+            window.location.href = notifUrl;
+        }).catch(function() {
+            window.location.href = notifUrl;
+        });
+    });
+
+    // Real-time notification listener via Reverb
+    (function() {
+        var currentUserId = {{ session('user_id', 0) }};
+
+        function handleNotification(e) {
+            showToast(escapeHtml(e.notification_title || 'New Notification'), escapeHtml(e.notification_message || ''), 'info');
+            var badge = document.getElementById('notif-unread-badge');
+            if (badge) {
+                badge.style.display = 'flex';
+                var current = parseInt(badge.textContent) || 0;
+                badge.textContent = current + 1;
+            }
+
+            var newCountEl = document.getElementById('notif-new-count');
+            if (newCountEl) {
+                var parts = newCountEl.textContent.match(/(\d+)/);
+                var currentCount = parts ? parseInt(parts[1]) : 0;
+                newCountEl.textContent = (currentCount + 1) + ' new';
+            }
+
+            var unreadCountEl = document.getElementById('notif-unread-count');
+            if (unreadCountEl) {
+                var parts2 = unreadCountEl.textContent.match(/(\d+)/);
+                var currentUnread = parts2 ? parseInt(parts2[1]) : 0;
+                unreadCountEl.textContent = (currentUnread + 1) + ' unread';
+            }
+
+            var list = document.querySelector('#notif-sidebar .flex-1.overflow-y-auto');
+            if (list) {
+                var emptyState = list.querySelector('.px-5.py-12');
+                if (emptyState) emptyState.remove();
+
+                var title = e.notification_title || e.notification_message || 'New Notification';
+                var message = e.notification_message || '';
+                var targetUrl = e.target_url || '#';
+                var timeAgo = 'just now';
+
+                var item = document.createElement('a');
+                item.href = targetUrl;
+                item.className = 'notif-link block border-b border-gray-100 px-5 py-3.5 transition-colors bg-[#eef4ff] hover:bg-[#e3edff]';
+                item.innerHTML =
+                    '<div class="flex items-center gap-2">' +
+                        '<span class="text-sm font-bold text-gray-900">' + escapeHtml(title) + '</span>' +
+                        '<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500 notif-dot-unread"></span>' +
+                    '</div>' +
+                    (message ? '<div class="mt-1 text-xs text-gray-500 line-clamp-2">' + escapeHtml(message) + '</div>' : '') +
+                    '<div class="mt-1 text-[11px] text-gray-400">' + timeAgo + '</div>';
+
+                list.insertBefore(item, list.firstChild);
+            }
+        }
+
+        function bindEcho() {
+            if (typeof window.Echo === 'undefined') return false;
+
+            window.Echo.private('notifications.' + currentUserId)
+                .listen('.notification-created', function (event) {
+                    handleNotification(event);
+                    window.dispatchEvent(new Event('ticket-data-changed'));
+                });
+
+            @if ($isAdmin)
+            window.Echo.private('admin.notifications')
+                .listen('.notification-created', handleNotification);
+            @endif
+
+            return true;
+        }
+
+        function escapeHtml(text) {
+            var div = document.createElement('div');
+            div.appendChild(document.createTextNode(text));
+            return div.innerHTML;
+        }
+
+        if (!bindEcho()) window.addEventListener('app:echo-ready', bindEcho, { once: true });
+    })();
+
+    // Refresh only the currently visible, server-authorized ticket data.
+    (function () {
+        var timer;
+        var requested = 0;
+        var inflight;
+        function refreshTicketData() {
+            clearTimeout(timer);
+            var sequence = ++requested;
+            timer = setTimeout(function () {
+                var staffDashboard = document.getElementById('staff-dashboard-content');
+                if (document.getElementById('staff-ticket-list')) {
+                    window.dispatchEvent(new Event('ticket-list-changed'));
+                    return;
+                }
+                var adminStats = @json($isAdmin) && document.getElementById('stat-total');
+                if (!staffDashboard && !adminStats) return;
+                if (inflight) inflight.abort();
+                inflight = new AbortController();
+                var headers = adminStats ? { 'X-Ticket-Fragment': 'dashboard' } : { 'X-Requested-With': 'XMLHttpRequest' };
+
+                fetch(window.location.href, { cache: 'no-store', headers: headers, signal: inflight.signal })
+                    .then(function (response) {
+                        if (!response.ok) throw new Error('Ticket refresh failed');
+                        return adminStats ? response.json() : response.text();
+                    })
+                    .then(function (data) {
+                        if (sequence !== requested) return;
+                        if (adminStats) {
+                            var currentRequests = document.getElementById('reassignment-request-table');
+                            if (currentRequests) currentRequests.innerHTML = data.reassignments;
+                            Object.entries(data.counters).forEach(function (entry) {
+                                var counter = document.getElementById('stat-' + entry[0]);
+                                if (counter) counter.textContent = entry[1];
+                            });
+                            return;
+                        }
+
+                        var page = new DOMParser().parseFromString(data, 'text/html');
+                        var next = page.getElementById('staff-dashboard-content');
+                        if (next) staffDashboard.innerHTML = next.innerHTML;
+                    }).catch(function (error) {
+                        if (error.name !== 'AbortError') console.error(error);
+                    });
+            }, 150);
+        }
+        window.addEventListener('ticket-data-changed', refreshTicketData);
+        function bindTicketUpdates() {
+            if (!window.Echo) return false;
+            window.Echo.private('tickets')
+                .listen('.new-ticket', refreshTicketData)
+                .listen('.ticket-assigned', refreshTicketData)
+                .listen('.ticket-status-updated', refreshTicketData)
+                .listen('.ticket-cancelled', refreshTicketData)
+                .listen('.ticket-soft-deleted', refreshTicketData);
+            return true;
+        }
+        if (!bindTicketUpdates()) window.addEventListener('app:echo-ready', bindTicketUpdates, { once: true });
+    })();
+
+    // Echo New Ticket Listener
+    (function() {
+        var currentUserId = {{ session('user_id', 0) }};
+        var ticketAlerts = @json($systemSettings->ticket_alerts);
+        var alertSound = @json($systemSettings->alert_sound);
+        var audioContext;
+
+        // Browsers require user interaction before audio can be started.
+        document.addEventListener('pointerdown', function () {
+            if (!alertSound || audioContext) return;
+            var AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) {
+                audioContext = new AudioContext();
+                audioContext.resume().catch(function () {});
+            }
+        }, { once: true });
+
+        function playAlert() {
+            if (!alertSound || !audioContext || audioContext.state !== 'running') return;
+            var oscillator = audioContext.createOscillator();
+            var gain = audioContext.createGain();
+            oscillator.connect(gain);
+            gain.connect(audioContext.destination);
+            oscillator.frequency.value = 660;
+            gain.gain.setValueAtTime(0.08, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.2);
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.2);
+        }
+
+        function bindEcho() {
+            if (typeof window.Echo === 'undefined') return false;
+
+            window.Echo.private('tickets')
+                .listen('.new-ticket', function(e) {
+                    if (!ticketAlerts) return;
+                    if (e.submitted_by && e.submitted_by == currentUserId) return;
+
+                    var requester = e.requester_type === 'Barangay'
+                        ? 'Barangay - ' + (e.requester_name || '-')
+                        : 'Office - ' + (e.requester_name || '-');
+                    var msg = 'New ticket ' + (e.ticket_ref_num || '') + ' from ' + requester;
+                    var safeMessage = document.createElement('div');
+                    safeMessage.textContent = msg;
+                    showToast('New Ticket', safeMessage.innerHTML, 'info');
+                    playAlert();
+                });
+            return true;
+        }
+
+        if (!bindEcho()) window.addEventListener('app:echo-ready', bindEcho, { once: true });
+    })();
+</script>
+
+{{-- Notification Sidebar --}}
+<div id="notif-sidebar-overlay" class="fixed inset-0 z-50 hidden bg-black/40 transition-opacity duration-300" style="opacity:0;"></div>
+
+<div
+    id="notif-sidebar"
+    class="fixed top-0 right-0 z-50 flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 ease-in-out"
+    style="transform: translateX(100%);"
+>
+    <div class="flex h-14 items-center justify-between border-b border-gray-200 px-5">
+        <div class="flex items-center gap-2">
+            <span class="text-base font-bold text-gray-900">Notifications</span>
+            <span
+                id="notif-new-count"
+                class="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-600"
+            >
+                {{ $newCount }} new
+            </span>
+            <span
+                id="notif-unread-count"
+                class="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600"
+            >
+                {{ $unreadCount }} unread
+            </span>
+        </div>
+        <div class="flex items-center gap-3">
+            <button
+                type="button"
+                id="mark-all-read-btn"
+                class="text-xs font-medium text-[#071f45] hover:underline"
+            >
+                Mark all as read
+            </button>
+            <button
+                type="button"
+                id="notif-sidebar-close"
+                class="flex h-8 w-8 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+            >
+                <i class="ti ti-x text-lg"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto">
+        @foreach ($notifications as $notification)
+            <div
+                data-notif-id="{{ $notification->notification_id }}"
+                class="
+                    notif-item
+                    block
+                    border-b
+                    border-gray-100
+                    px-5
+                    py-3.5
+                    transition-colors
+                    {{ $notification->notification_status === 'Unread'
+                        ? 'bg-[#eef4ff] hover:bg-[#e3edff]'
+                        : 'hover:bg-gray-50' }}
+                "
+            >
+                <a
+                    href="{{ $notification->target_url ?: '#' }}"
+                    class="notif-link block"
+                    data-notif-id="{{ $notification->notification_id }}"
+                >
+                    <div class="flex items-center gap-2">
+                        <span
+                            class="
+                                text-sm
+                                text-gray-900
+                                {{ $notification->notification_status === 'Unread' ? 'font-bold' : 'font-semibold' }}
+                            "
+                        >
+                            {{ $notification->notification_title ?: Str::limit($notification->notification_message, 60) }}
+                        </span>
+                        @if ($notification->notification_status === 'Unread')
+                            <span class="notif-dot-unread h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"></span>
+                        @endif
+                    </div>
+                    @if ($notification->notification_message)
+                        <div class="mt-1 text-xs text-gray-500 line-clamp-2">
+                            {{ Str::limit($notification->notification_message, 80) }}
+                        </div>
+                    @endif
+                </a>
+                <div class="mt-1.5 flex items-center justify-between">
+                    <span class="text-[11px] text-gray-400">
+                        {{ $notification->created_at->diffForHumans() }}
+                    </span>
+                    @if ($notification->notification_status === 'Unread')
+                        <button
+                            type="button"
+                            class="mark-read-btn text-[11px] font-medium text-[#071f45] hover:underline"
+                            data-notif-id="{{ $notification->notification_id }}"
+                        >
+                            Mark as read
+                        </button>
+                    @endif
+                </div>
+            </div>
+        @endforeach
+
+        @if ($notifications->isEmpty())
+            <div class="px-5 py-12 text-center">
+                <i class="ti ti-bell-off text-4xl text-gray-300"></i>
+                <p class="mt-3 text-sm text-gray-500">No notifications yet.</p>
+            </div>
+        @endif
+    </div>
+</div>
+
+<script>
+(function() {
+    var sidebar = document.getElementById('notif-sidebar');
+    var overlay = document.getElementById('notif-sidebar-overlay');
+    var bellBtn = document.getElementById('notif-bell-btn');
+    var closeBtn = document.getElementById('notif-sidebar-close');
+
+    function openSidebar() {
+        overlay.classList.remove('hidden');
+        requestAnimationFrame(function() {
+            overlay.style.opacity = '1';
+            sidebar.style.transform = 'translateX(0)';
+        });
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeSidebar() {
+        overlay.style.opacity = '0';
+        sidebar.style.transform = 'translateX(100%)';
+        document.body.style.overflow = '';
+        setTimeout(function() { overlay.classList.add('hidden'); }, 300);
+    }
+
+    bellBtn.addEventListener('click', openSidebar);
+    closeBtn.addEventListener('click', closeSidebar);
+    overlay.addEventListener('click', closeSidebar);
+
+    var markAllBtn = document.getElementById('mark-all-read-btn');
+    if (markAllBtn) {
+        markAllBtn.addEventListener('click', function() {
+            fetch('{{ $isAdmin ? route("admin.notifications.markAllAsRead") : route("notifications.markAllAsRead") }}', {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    document.querySelectorAll('.notif-dot-unread').forEach(function(dot) {
+                        dot.classList.remove('bg-blue-500');
+                        dot.classList.add('bg-gray-300');
+                        dot.classList.remove('notif-dot-unread');
+                    });
+                    document.querySelectorAll('.notif-link').forEach(function(link) {
+                        link.classList.remove('bg-[#eef4ff]');
+                        link.classList.add('hover:bg-gray-50');
+                    });
+                    var badge = document.getElementById('notif-unread-badge');
+                    if (badge) badge.style.display = 'none';
+                    var countSpan = document.getElementById('notif-new-count');
+                    if (countSpan) countSpan.textContent = '0 new';
+                    var unreadSpan = document.getElementById('notif-unread-count');
+                    if (unreadSpan) unreadSpan.textContent = '0 unread';
+                    markAllBtn.disabled = true;
+                    markAllBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                }
+            });
+        });
+    }
+
+    document.addEventListener('click', function(e) {
+        var btn = e.target.closest('.mark-read-btn');
+        if (!btn) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        var notifId = btn.dataset.notifId;
+        var notifItem = btn.closest('.notif-item');
+
+        fetch('{{ $isAdmin ? route("admin.notifications.markAsRead", ":id") : route("notifications.markAsRead", ":id") }}'.replace(':id', notifId), {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (data.success) {
+                if (notifItem) {
+                    notifItem.classList.remove('bg-[#eef4ff]', 'hover:bg-[#e3edff]');
+                    notifItem.classList.add('hover:bg-gray-50');
+                    var dot = notifItem.querySelector('.notif-dot-unread');
+                    if (dot) {
+                        dot.classList.remove('bg-blue-500');
+                        dot.classList.add('bg-gray-300');
+                        dot.classList.remove('notif-dot-unread');
+                    }
+                    var title = notifItem.querySelector('.text-sm');
+                    if (title) {
+                        title.classList.remove('font-bold');
+                        title.classList.add('font-semibold');
+                    }
+                    btn.remove();
+                }
+                var badge = document.getElementById('notif-unread-badge');
+                if (badge) {
+                    var current = parseInt(badge.textContent) || 0;
+                    if (current > 1) {
+                        badge.textContent = current - 1;
+                    } else {
+                        badge.style.display = 'none';
+                    }
+                }
+                var unreadSpan = document.getElementById('notif-unread-count');
+                if (unreadSpan) {
+                    var parts = unreadSpan.textContent.match(/(\d+)/);
+                    var currentUnread = parts ? parseInt(parts[1]) : 0;
+                    if (currentUnread > 1) {
+                        unreadSpan.textContent = (currentUnread - 1) + ' unread';
+                    } else {
+                        unreadSpan.textContent = '0 unread';
+                    }
+                }
+            }
+        });
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && !overlay.classList.contains('hidden')) {
+            closeSidebar();
+        }
+    });
+})();
 </script>
 
 </body>
+
 </html>

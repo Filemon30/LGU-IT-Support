@@ -2,31 +2,31 @@
 
 namespace App\Events;
 
-use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class NewTicketSubmitted implements ShouldBroadcastNow
+class NewTicketSubmitted implements ShouldBroadcast
 {
-    use Dispatchable, InteractsWithSockets, SerializesModels;
+    use Dispatchable, InteractsWithSockets, QueuesBroadcasts, SerializesModels;
 
     public function __construct(
         public string $ticketRefNum,
         public string $requesterName,
         public string $requesterType,
         public string $categoryName,
-        public string $issueName,
         public string $priorityName,
         public string $ticketStatus,
-        public string $createdAt
+        public string $createdAt,
+        public ?int $submittedBy = null,
     ) {}
 
     public function broadcastOn(): array
     {
         return [
-            new Channel('tickets'),
+            new PrivateChannel('tickets'),
         ];
     }
 
@@ -42,10 +42,10 @@ class NewTicketSubmitted implements ShouldBroadcastNow
             'requester_name' => $this->requesterName,
             'requester_type' => $this->requesterType,
             'category_name' => $this->categoryName,
-            'issue_name' => $this->issueName,
             'priority_name' => $this->priorityName,
             'ticket_status' => $this->ticketStatus,
             'created_at' => $this->createdAt,
+            'submitted_by' => $this->submittedBy,
         ];
     }
 }

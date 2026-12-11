@@ -2,36 +2,21 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class KnowledgeBase extends Model
 {
-    use HasFactory;
-
     protected $table = 'knowledge_base';
 
     protected $primaryKey = 'knowledge_id';
 
-    public $incrementing = true;
-
-    protected $keyType = 'int';
-
     protected $fillable = [
-        'category_id',
-        'knowledge_ref_num',
-        'knowledge_title',
-        'knowledge_description',
-        'created_by',
-        'updated_by',
-        'status',
+        'category_id', 'knowledge_ref_num', 'knowledge_title', 'knowledge_description',
+        'troubleshooting_steps', 'created_by', 'updated_by', 'status',
     ];
 
-    protected $casts = [
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
-    ];
+    protected $casts = ['created_at' => 'datetime', 'updated_at' => 'datetime'];
 
     public function category(): BelongsTo
     {
