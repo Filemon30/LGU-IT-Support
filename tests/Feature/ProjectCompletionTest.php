@@ -11,11 +11,13 @@ use App\Models\KnowledgeBase;
 use App\Models\Office;
 use App\Models\Role;
 use App\Models\Service;
+use App\Models\SystemSetting;
 use App\Models\Ticket;
 use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Models\UserAccount;
 use App\Models\UserInformation;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -289,12 +291,32 @@ class ProjectCompletionTest extends TestCase
 
     public function test_activity_date_filter_uses_the_selected_display_timezone(): void
     {
+        SystemSetting::create(['timezone' => 'UTC']);
         $admin = $this->signIn('admin');
-        AdminTransaction::factory()->create(['handled_by' => $admin->user_id, 'description' => 'Inside Manila day', 'created_at' => '2026-12-09 18:00:00']);
-        AdminTransaction::factory()->create(['handled_by' => $admin->user_id, 'description' => 'Before Manila day', 'created_at' => '2026-12-09 15:59:59']);
-        AdminTransaction::factory()->create(['handled_by' => $admin->user_id, 'description' => 'After Manila day', 'created_at' => '2026-12-10 16:00:00']);
-        $this->get('/admin/history?date=2026-12-10')->assertOk()->assertSee('Inside Manila day')
-            ->assertDontSee('Before Manila day')->assertDontSee('After Manila day');
+        // Timestamps are stored in Philippine time; 03:00 on Dec 11 PHT is 19:00 on Dec 10 UTC.
+        AdminTransaction::factory()->create(['handled_by' => $admin->user_id, 'description' => 'Inside UTC day', 'created_at' => '2026-12-11 03:00:00']);
+        AdminTransaction::factory()->create(['handled_by' => $admin->user_id, 'description' => 'Before UTC day', 'created_at' => '2026-12-10 07:59:59']);
+        AdminTransaction::factory()->create(['handled_by' => $admin->user_id, 'description' => 'After UTC day', 'created_at' => '2026-12-11 08:00:00']);
+        $this->get('/admin/history?date=2026-12-10')->assertOk()->assertSee('Inside UTC day')
+            ->assertDontSee('Before UTC day')->assertDontSee('After UTC day');
+    }
+
+    public function test_ticket_and_admin_activity_timestamps_use_philippine_time(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-11 18:30:00', 'Asia/Manila'));
+        $admin = $this->signIn('admin');
+        $activity = AdminTransaction::factory()->create(['handled_by' => $admin->user_id, 'description' => 'Evening activity']);
+        $history = TicketStatusHistory::factory()->create(['changed_by' => $admin->user_id]);
+        AdminTransaction::factory()->create(['handled_by' => $admin->user_id, 'description' => 'Yesterday activity', 'created_at' => now()->subDay()]);
+
+        $this->assertSame('2026-12-11 18:30:00', $activity->fresh()->created_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-11 18:30:00', $history->fresh()->created_at->format('Y-m-d H:i:s'));
+
+        $this->get('/admin/history?date=2026-12-11')->assertOk()
+            ->assertSee('Evening activity')
+            ->assertSee('12/11/2026 06:30 PM')
+            ->assertDontSee('Yesterday activity')
+            ->assertDontSee('12/10/2026 06:30 PM');
     }
 
     public function test_settings_keep_one_record_and_do_not_accept_a_submitted_setting_id(): void

@@ -67,7 +67,7 @@ class TrackRequestController extends Controller
             'success' => true,
             'ticket' => [
                 'ref_num' => $ticket->ticket_ref_num,
-                'date_requested' => $ticket->created_at ? $ticket->created_at->format('M d, Y') : '-',
+                'date_requested' => $ticket->created_at?->setTimezone('Asia/Manila')->format('M d, Y') ?? '-',
                 'requester_type' => $requesterOrganization,
                 'is_city_office' => $requesterType === 'Office Division',
                 'division_name' => $divisionName,

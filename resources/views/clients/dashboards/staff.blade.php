@@ -155,7 +155,7 @@
                                     />
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-3 text-gray-400">
-                                    {{ $ticket['created_at']?->format('m/d/Y h:i A') ?? '-' }}
+                                    {{ $ticket['created_at']?->setTimezone('Asia/Manila')->format('m/d/Y h:i A') ?? '-' }}
                                 </td>
                             </tr>
                         @empty
