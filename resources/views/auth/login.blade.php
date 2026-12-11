@@ -138,7 +138,12 @@
 
                             <i class="ti ti-alert-circle"></i>
 
-                            <span>{{ $errors->first('email') }}</span>
+                            <span>
+                                @if (session('login_error_title'))
+                                    <strong>{{ session('login_error_title') }}</strong><br>
+                                @endif
+                                {{ $errors->first('email') }}
+                            </span>
 
                         </div>
 

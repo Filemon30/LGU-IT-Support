@@ -58,26 +58,14 @@ class AuthControllerTest extends TestCase
     {
         $data = $this->createAdminUser();
 
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $data['user']->user_id,
-            'role' => 'admin',
-            'user_name' => $data['info']->first_name . ' ' . $data['info']->last_name,
-            'staff_ref_num' => $data['user']->staff_ref_num,
-        ]);
+        $this->signInAs($data['user']);
     }
 
     private function actingAsStaff(): void
     {
         $data = $this->createStaffUser();
 
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $data['user']->user_id,
-            'role' => 'staff',
-            'user_name' => $data['info']->first_name . ' ' . $data['info']->last_name,
-            'staff_ref_num' => $data['user']->staff_ref_num,
-        ]);
+        $this->signInAs($data['user']);
     }
 
     public function test_login_form_is_displayed(): void
@@ -133,6 +121,7 @@ class AuthControllerTest extends TestCase
 
         $response->assertStatus(302);
         $response->assertSessionHasErrors('email');
+        $this->assertDatabaseEmpty('admin_transactions');
     }
 
     public function test_login_with_nonexistent_email(): void
@@ -198,11 +187,12 @@ class AuthControllerTest extends TestCase
 
         $response->assertStatus(302);
         $response->assertSessionHasErrors('email');
+        $this->assertDatabaseEmpty('admin_transactions');
     }
 
     public function test_successful_admin_login_redirects_to_admin_dashboard(): void
     {
-        $this->createAdminUser(['email' => 'admin@biringancity.gov.ph', 'password' => 'password']);
+        $data = $this->createAdminUser();
 
         $response = $this->post('/login', [
             'email' => 'admin@biringancity.gov.ph',
@@ -212,6 +202,12 @@ class AuthControllerTest extends TestCase
         $response->assertRedirect(route('admin.dashboard'));
         $this->assertTrue(session('logged_in'));
         $this->assertEquals('admin', session('role'));
+        $this->assertDatabaseHas('admin_transactions', [
+            'action_type' => 'User Login',
+            'handled_by' => $data['user']->user_id,
+            'entity_type' => 'User',
+            'entity_id' => $data['user']->user_id,
+        ]);
     }
 
     public function test_successful_staff_login_redirects_to_dashboard(): void
@@ -246,11 +242,55 @@ class AuthControllerTest extends TestCase
     public function test_logout_invalidates_session(): void
     {
         $this->actingAsAdmin();
+        $userId = session('user_id');
 
-        $response = $this->get('/logout');
+        $response = $this->post('/logout');
 
         $response->assertRedirect(route('login'));
         $this->assertNull(session('logged_in'));
+        $this->assertDatabaseHas('admin_transactions', [
+            'action_type' => 'User Logout',
+            'handled_by' => $userId,
+            'entity_type' => 'User',
+            'entity_id' => $userId,
+        ]);
+
+        $this->post('/logout')->assertRedirect(route('login'));
+        $this->assertDatabaseCount('admin_transactions', 1);
+    }
+
+    public function test_admin_can_view_and_filter_staff_login_and_logout_activity(): void
+    {
+        $staff = $this->createStaffUser();
+
+        $this->post('/login', [
+            'email' => $staff['account']->email,
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard'));
+        $this->post('/logout')->assertRedirect(route('login'));
+
+        $this->actingAsAdmin();
+
+        $staffName = $staff['info']->first_name.' '.$staff['info']->last_name;
+        $this->get(route('admin.history'))->assertOk()
+            ->assertSee($staffName)
+            ->assertSee('Signed in.')
+            ->assertSee('Signed out.');
+
+        $this->get(route('admin.history', ['action' => 'User Logout']))->assertOk()
+            ->assertSee($staffName)
+            ->assertSee('Signed out.')
+            ->assertDontSee('Signed in.');
+    }
+
+    public function test_logout_clears_a_session_for_a_deleted_user(): void
+    {
+        $this->withSession(['logged_in' => true, 'user_id' => 123, 'role' => 'staff'])
+            ->post('/logout')
+            ->assertRedirect(route('login'))
+            ->assertSessionMissing('logged_in');
+
+        $this->assertDatabaseEmpty('admin_transactions');
     }
 
     public function test_nonexistent_route_returns_404(): void

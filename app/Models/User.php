@@ -55,6 +55,20 @@ class User extends Model
         return $this->hasOne(UserAccount::class, 'user_acc_id', 'user_acc_id');
     }
 
+    public function changeAccountStatus(string $status): void
+    {
+        DB::transaction(function () use ($status) {
+            if ($status !== 'Active') {
+                $this->account()->toBase()->update([
+                    'active_session_hash' => null,
+                    'active_session_last_activity' => null,
+                ]);
+            }
+
+            $this->update(['status' => $status]);
+        });
+    }
+
     public function assignedTickets(): HasMany
     {
         return $this->hasMany(Ticket::class, 'assigned_to', 'user_id');

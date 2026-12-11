@@ -46,13 +46,7 @@ class StaffRecycleBinTest extends TestCase
     {
         $admin = $this->staff('Active', 0);
         $admin->update(['role_id' => Role::firstOrCreate(['role_name' => 'Admin'])->role_id]);
-        $this->session([
-            'logged_in' => true,
-            'role' => 'admin',
-            'user_id' => $admin->user_id,
-            'user_name' => 'Test Admin',
-            'staff_ref_num' => $admin->staff_ref_num,
-        ]);
+        $this->signInAs($admin);
 
         return $admin;
     }
@@ -252,7 +246,7 @@ class StaffRecycleBinTest extends TestCase
 
         $this->get(route('admin.staff.recycle_bin'))->assertUnauthorized();
         $this->postJson(route('admin.staff.searchArchives'))->assertUnauthorized();
-        $this->session(['logged_in' => true, 'role' => 'staff', 'user_id' => $expired->user_id]);
+        $this->signInAs($this->createUserForRole('Staff'));
         $this->get(route('admin.staff.recycle_bin'))->assertRedirect(route('dashboard'));
         $this->assertDatabaseHas('users', ['user_id' => $expired->user_id]);
     }

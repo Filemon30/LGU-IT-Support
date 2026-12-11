@@ -52,13 +52,7 @@ class BarangayControllerTest extends TestCase
     {
         $user = $this->createAdminUser();
 
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $user->user_id,
-            'role' => 'admin',
-            'user_name' => $user->information->first_name . ' ' . $user->information->last_name,
-            'staff_ref_num' => $user->staff_ref_num,
-        ]);
+        $this->signInAs($user);
     }
 
     public function test_admin_can_create_barangay(): void

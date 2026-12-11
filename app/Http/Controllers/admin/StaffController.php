@@ -406,7 +406,7 @@ class StaffController extends Controller
 
         $user = User::findOrFail($request->input('user_id'));
         $oldStatus = $user->status;
-        $user->update(['status' => 'Soft Delete']);
+        $user->changeAccountStatus('Soft Delete');
 
         $this->logTransaction(
             'Staff Status Updated',
@@ -514,9 +514,11 @@ class StaffController extends Controller
         }
 
         $user = User::findOrFail($request->input('user_id'));
-        $user->account->update([
+        $user->account->forceFill([
             'password_hash' => Hash::make($request->input('password')),
-        ]);
+            'active_session_hash' => null,
+            'active_session_last_activity' => null,
+        ])->save();
 
         $this->logTransaction(
             'Staff Password Updated',
@@ -564,7 +566,7 @@ class StaffController extends Controller
         $user = User::findOrFail($request->input('user_id'));
         $oldStatus = $user->status;
         $newStatus = $request->input('status');
-        $user->update(['status' => $newStatus]);
+        $user->changeAccountStatus($newStatus);
 
         $this->logTransaction(
             'Staff Status Updated',
