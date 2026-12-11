@@ -328,7 +328,8 @@ class PageController extends Controller
             'date' => 'nullable|date_format:Y-m-d',
         ]);
         $systemSettings = SystemSetting::current();
-        $today = now($systemSettings->timezone)->startOfDay()->utc();
+        $storageTimezone = config('app.timezone');
+        $today = now($systemSettings->timezone)->startOfDay()->setTimezone($storageTimezone);
         $tomorrow = $today->copy()->addDay();
         $query = AdminTransaction::with('handler.information');
         if (! empty($filters['search'])) {
@@ -342,7 +343,7 @@ class PageController extends Controller
             $query->where('action_type', $filters['action']);
         }
         if (! empty($filters['date'])) {
-            $start = Carbon::parse($filters['date'], $systemSettings->timezone)->startOfDay()->utc();
+            $start = Carbon::parse($filters['date'], $systemSettings->timezone)->startOfDay()->setTimezone($storageTimezone);
             $query->where('created_at', '>=', $start)->where('created_at', '<', $start->copy()->addDay());
         }
         $activities = $query->latest('created_at')->orderByDesc('admin_transaction_id')->paginate(20)->withQueryString();
