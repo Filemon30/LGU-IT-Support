@@ -41,13 +41,7 @@ class ReportsControllerTest extends TestCase
     {
         $user = $this->createAdminUser();
 
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $user->user_id,
-            'role' => 'admin',
-            'user_name' => $user->information->first_name.' '.$user->information->last_name,
-            'staff_ref_num' => $user->staff_ref_num,
-        ]);
+        $this->signInAs($user);
     }
 
     private function createTicket(
@@ -144,11 +138,7 @@ class ReportsControllerTest extends TestCase
 
     public function test_non_admin_is_redirected_from_reports(): void
     {
-        $this->session([
-            'logged_in' => true,
-            'user_id' => 1,
-            'role' => 'staff',
-        ]);
+        $this->signInAs($this->createUserForRole('Staff'));
 
         $this->get('/admin/reports')->assertRedirect(route('dashboard'));
     }

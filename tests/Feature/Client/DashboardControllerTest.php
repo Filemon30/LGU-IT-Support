@@ -43,13 +43,7 @@ class DashboardControllerTest extends TestCase
         $user ??= $this->createStaffUser();
         $user->loadMissing('information');
 
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $user->user_id,
-            'role' => 'staff',
-            'user_name' => $user->information->first_name.' '.$user->information->last_name,
-            'staff_ref_num' => $user->staff_ref_num,
-        ]);
+        $this->signInAs($user);
 
         return $user;
     }
@@ -372,11 +366,7 @@ class DashboardControllerTest extends TestCase
 
     public function test_admin_is_redirected_from_client_dashboard(): void
     {
-        $this->session([
-            'logged_in' => true,
-            'user_id' => 1,
-            'role' => 'admin',
-        ]);
+        $this->signInAs($this->createUserForRole('Admin'));
 
         $this->get('/dashboard')->assertRedirect(route('admin.history'));
     }

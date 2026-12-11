@@ -11,22 +11,18 @@ class EnsureUserIsAdminTest extends TestCase
 
     public function test_admin_can_pass_middleware(): void
     {
-        $response = $this->withSession([
-            'role' => 'admin',
-            'logged_in' => true,
-            'user_id' => 1,
-        ])->get(route('admin.dashboard'));
+        $this->signInAs($this->createUserForRole('Admin'));
+
+        $response = $this->get(route('admin.dashboard'));
 
         $response->assertStatus(200);
     }
 
     public function test_non_admin_is_redirected(): void
     {
-        $response = $this->withSession([
-            'role' => 'staff',
-            'logged_in' => true,
-            'user_id' => 1,
-        ])->get(route('admin.dashboard'));
+        $this->signInAs($this->createUserForRole('Staff'));
+
+        $response = $this->get(route('admin.dashboard'));
 
         $response->assertRedirect(route('dashboard'));
     }

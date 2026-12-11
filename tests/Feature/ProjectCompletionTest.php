@@ -33,13 +33,7 @@ class ProjectCompletionTest extends TestCase
             'user_acc_id' => UserAccount::factory(),
         ]);
         $user->account->update(['password_hash' => Hash::make('old-password')]);
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $user->user_id,
-            'role' => $role,
-            'user_name' => $user->information->first_name.' '.$user->information->last_name,
-            'staff_ref_num' => $user->staff_ref_num,
-        ]);
+        $this->signInAs($user);
 
         return $user;
     }

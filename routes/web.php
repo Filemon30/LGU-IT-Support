@@ -65,7 +65,7 @@ Route::get('/login', [AuthController::class, 'showLoginForm'])
 
 Route::post('/login', [AuthController::class, 'login'])
     ->name('login.store')
-    ->middleware('session.auth:guest');
+    ->middleware(['session.auth:guest', 'throttle:login']);
 
 /*
 |--------------------------------------------------------------------------
@@ -302,7 +302,7 @@ Route::middleware('session.auth')->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::get('/logout', [AuthController::class, 'logout'])
+Route::post('/logout', [AuthController::class, 'logout'])
     ->name('logout');
 
 /*

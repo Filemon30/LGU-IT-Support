@@ -12,6 +12,23 @@
 Laravel 12 / PHP 8.2+ IT support ticketing application using Blade, Tailwind CSS v4,
 Livewire, and custom session authentication. The existing page designs are retained.
 
+### Sign-in sessions
+
+Each account can sign in from one browser session at a time. Tabs in that
+browser share the session. A second sign-in with valid credentials is denied
+while the first session is active. Signing out frees the account immediately.
+If you lose access to the original browser, wait for the configured inactivity
+period. For urgent staff recovery, contact an administrator to verify your
+identity and reset your password. The reset revokes the previous session.
+
+Apply the active-session migration with `php artisan migrate`. Browsers that
+were signed in before this update must sign in again. Keep
+`SESSION_DRIVER=database` and set `SESSION_LIFETIME` to the desired inactivity
+period in minutes (120 by default). Deployments with multiple web instances
+must share the application database, the session store, the application key,
+and a rate-limit cache such as `CACHE_STORE=database`. Use HTTPS and
+`SESSION_SECURE_COOKIE=true` in production.
+
 ### Updating an existing installation
 
 1. Back up the database and keep your existing `.env` and `APP_KEY`.
@@ -40,6 +57,8 @@ table is rejected instead of silently dropped.
   attachments, comments, knowledge-base articles, and audit history with NULL user
   references. Apply the new history migration before using this cleanup.
 - Admin activity logs show paginated audit records with search, action, and date filters.
+  Successful sign-ins and sign-outs appear as `User Login` and `User Logout` for admin
+  and staff accounts. The auth audit migration adds both actions to existing MySQL installations.
 - Staff history shows status changes for currently assigned, non-deleted tickets only.
 - Admin settings persist the browser-title display name, activity-log time zone/date
   format, and new-ticket pop-up/sound controls. Stored timestamps are unchanged.

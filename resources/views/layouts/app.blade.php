@@ -651,28 +651,33 @@
                         "
                     >
 
-                        <a
-                            href="{{ route('logout') }}"
-                            class="
-                                flex
-                                h-10
-                                items-center
-                                gap-3
-                                px-4
-                                text-sm
-                                text-red-600
-                                transition-colors
-                                hover:bg-red-50
-                            "
-                        >
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button
+                                type="submit"
+                                class="
+                                    flex
+                                    h-10
+                                    w-full
+                                    cursor-pointer
+                                    items-center
+                                    gap-3
+                                    px-4
+                                    text-sm
+                                    text-red-600
+                                    transition-colors
+                                    hover:bg-red-50
+                                "
+                            >
 
-                            <i class="ti ti-logout text-lg"></i>
+                                <i class="ti ti-logout text-lg"></i>
 
-                            <span>
-                                Logout
-                            </span>
+                                <span>
+                                    Logout
+                                </span>
 
-                        </a>
+                            </button>
+                        </form>
 
                     </div>
 

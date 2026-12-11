@@ -55,13 +55,7 @@ class TicketControllerTest extends TestCase
     {
         $user = $this->createAdminUser();
 
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $user->user_id,
-            'role' => 'admin',
-            'user_name' => $user->information->first_name.' '.$user->information->last_name,
-            'staff_ref_num' => $user->staff_ref_num,
-        ]);
+        $this->signInAs($user);
 
         return $user;
     }
@@ -151,13 +145,7 @@ class TicketControllerTest extends TestCase
         $staff = $this->createStaffUser();
         $otherStaff = $this->createStaffUser();
 
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $staff->user_id,
-            'role' => 'staff',
-            'user_name' => $staff->information->first_name.' '.$staff->information->last_name,
-            'staff_ref_num' => $staff->staff_ref_num,
-        ]);
+        $this->signInAs($staff);
 
         $ticket = Ticket::factory()->create();
 

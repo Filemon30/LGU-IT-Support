@@ -11,11 +11,9 @@ class EnsureUserIsLoggedInTest extends TestCase
 
     public function test_logged_in_user_can_access_protected_route(): void
     {
-        $response = $this->withSession([
-            'logged_in' => true,
-            'role' => 'staff',
-            'user_id' => 1,
-        ])->get(route('dashboard'));
+        $this->signInAs($this->createUserForRole('Staff'));
+
+        $response = $this->get(route('dashboard'));
 
         $response->assertStatus(200);
     }
@@ -29,11 +27,9 @@ class EnsureUserIsLoggedInTest extends TestCase
 
     public function test_guest_is_redirected_if_already_logged_in(): void
     {
-        $response = $this->withSession([
-            'logged_in' => true,
-            'role' => 'staff',
-            'user_id' => 1,
-        ])->get(route('login'));
+        $this->signInAs($this->createUserForRole('Staff'));
+
+        $response = $this->get(route('login'));
 
         $response->assertRedirect(route('dashboard'));
     }

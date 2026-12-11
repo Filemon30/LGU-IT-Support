@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\UserAccount;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -14,82 +15,46 @@ class EnsureUserIsLoggedIn
         string $mode = 'auth'
     ): Response {
 
-        /*
-        |--------------------------------------------------------------------------
-        | Check Authentication
-        |--------------------------------------------------------------------------
-        */
+        $session = $request->session();
+        $isLoggedIn = false;
 
-        $isLoggedIn =
-            $request->session()->get('logged_in') === true;
+        if ($session->get('logged_in') === true) {
+            $now = now()->timestamp;
+            $currentSession = UserAccount::forCurrentSession($request)
+                ->where('active_session_last_activity', '>', UserAccount::sessionCutoff($now))
+                ->whereHas('user', fn ($query) => $query->whereKey($session->get('user_id'))
+                    ->where('status', 'Active')
+                    ->whereHas('role', fn ($role) => $role->whereRaw('LOWER(role_name) = ?', [$session->get('role')])));
 
-        /*
-        |--------------------------------------------------------------------------
-        | Protected Routes
-        |--------------------------------------------------------------------------
-        */
+            $updated = (clone $currentSession)->where('active_session_last_activity', '<', $now)
+                ->toBase()->update(['active_session_last_activity' => $now]);
 
-        if (
-            $mode === 'auth' &&
-            ! $isLoggedIn
-        ) {
+            // Another request from the same browser may have already recorded this second.
+            $isLoggedIn = $updated || $currentSession->useWritePdo()->exists();
 
-            return response()->view(
-                'error.401',
-                [],
-                401
-            );
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Guest Routes
-        |--------------------------------------------------------------------------
-        */
-
-        if ($mode === 'guest') {
-
-            /*
-             * Already logged in
-             */
-            if ($isLoggedIn) {
-
-                $dashboardRoute =
-                    $request->session()->get('role') === 'admin'
-                        ? 'admin.dashboard'
-                        : 'dashboard';
-
-                return redirect()
-                    ->route($dashboardRoute);
-            }
-
-            /*
-             * Prevent directly typing /login
-             */
-            if ($request->isMethod('GET')) {
-
-                $referer =
-                    (string) $request->header('referer');
-
-                if (
-                    empty($referer) ||
-                    ! str_contains(
-                        $referer,
-                        $request->getHost()
-                    )
-                ) {
-
-                    return redirect()
-                        ->route('home');
-                }
+            if (! $isLoggedIn) {
+                // A mismatched browser must not destroy the original browser's session.
+                $session->flush();
+                $session->regenerate();
             }
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Continue
-        |--------------------------------------------------------------------------
-        */
+        if ($mode === 'auth' && ! $isLoggedIn) {
+            // Livewire's persistent middleware also needs to stop processing here.
+            abort(response()->view('error.401', [], 401));
+        }
+
+        if ($mode === 'guest' && $isLoggedIn) {
+            return redirect()->route($session->get('role') === 'admin' ? 'admin.dashboard' : 'dashboard');
+        }
+
+        if ($mode === 'guest' && $request->isMethod('GET') && ! $session->hasAny(['errors', 'from_logout'])) {
+            $referrerHost = parse_url((string) $request->header('referer'), PHP_URL_HOST);
+
+            if ($referrerHost !== $request->getHost()) {
+                return redirect()->route('home');
+            }
+        }
 
         return $next($request);
     }

@@ -61,13 +61,7 @@ class StaffControllerTest extends TestCase
     {
         $user = $this->createAdminUser();
 
-        $this->session([
-            'logged_in' => true,
-            'user_id' => $user->user_id,
-            'role' => 'admin',
-            'user_name' => $user->information->first_name.' '.$user->information->last_name,
-            'staff_ref_num' => $user->staff_ref_num,
-        ]);
+        $this->signInAs($user);
     }
 
     private function createBarangayRequester(?string $barangayName = null): Requester
@@ -385,13 +379,14 @@ class StaffControllerTest extends TestCase
             $this->postJson(route($route), [...$data, 'step' => 'info'])->assertUnauthorized();
         }
 
-        $this->session(['logged_in' => true, 'role' => 'staff', 'user_id' => 1]);
+        $this->assertDatabaseCount('users', 0);
+        $this->signInAs($this->createUserForRole('Staff'));
 
         foreach (['admin.staff.validateStep', 'admin.staff.store'] as $route) {
             $this->postJson(route($route), [...$data, 'step' => 'info'])->assertRedirect(route('dashboard'));
         }
 
-        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('users', 1);
     }
 
     public function test_new_staff_form_offers_optional_suffix_choices(): void
