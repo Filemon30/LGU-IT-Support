@@ -16,6 +16,15 @@
     <meta name="reverb-host" content="{{ config('broadcasting.connections.reverb.options.host') }}">
     <meta name="reverb-port" content="{{ config('broadcasting.connections.reverb.options.port') }}">
 
+    @if (config('session.browser_lifecycle.enabled'))
+        <meta name="session-heartbeat-url" content="{{ route('session.heartbeat') }}">
+        <meta name="session-close-url" content="{{ route('session.tab.close') }}">
+        <meta name="session-login-url" content="{{ route('login') }}">
+        <meta name="session-logout-url" content="{{ route('logout') }}">
+        <meta name="session-heartbeat-interval" content="{{ (int) config('session.browser_lifecycle.heartbeat_interval') }}">
+        <meta name="session-close-grace" content="{{ (int) config('session.browser_lifecycle.close_grace') }}">
+    @endif
+
     <link
         rel="icon"
         type="image/webp"
@@ -35,6 +44,10 @@
     ])
 
     <script src="{{ asset('assets/js/app.js') }}"></script>
+
+    @if (config('session.browser_lifecycle.enabled'))
+        <script src="{{ asset('assets/js/session-lifecycle.js') }}" defer></script>
+    @endif
 
 </head>
 

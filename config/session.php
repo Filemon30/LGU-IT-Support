@@ -34,7 +34,37 @@ return [
 
     'lifetime' => (int) env('SESSION_LIFETIME', 120),
 
-    'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', true),
+    'expire_on_close' => (bool) env('SESSION_EXPIRE_ON_CLOSE', true),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Browser Tab Lifecycle
+    |--------------------------------------------------------------------------
+    |
+    | These values control the automatic sign-out that runs when the last
+    | application tab is closed. All values are in seconds.
+    |
+    | heartbeat_interval: How often an open tab tells the server it is alive.
+    | expiration:         Sign out after this long without a heartbeat. This is
+    |                     the fallback when a browser cannot deliver a closure
+    |                     notification (crash, forced kill, network loss). Set
+    |                     to 0 to rely only on the normal session lifetime.
+    | tab_stale_after:    A tab is considered closed when its last heartbeat is
+    |                     older than this when another tab reports closure.
+    | close_grace:        A reported closure is cancelled by any request from
+    |                     the session during this window. This prevents page
+    |                     refreshes, form posts, and internal navigation from
+    |                     being mistaken for a real tab closure.
+    |
+    */
+
+    'browser_lifecycle' => [
+        'enabled' => (bool) env('SESSION_LIFECYCLE_ENABLED', true),
+        'heartbeat_interval' => max(5, (int) env('SESSION_HEARTBEAT_INTERVAL', 30)),
+        'expiration' => max(0, (int) env('SESSION_HEARTBEAT_EXPIRATION', 300)),
+        'tab_stale_after' => max(15, (int) env('SESSION_TAB_STALE_AFTER', 120)),
+        'close_grace' => max(0, (int) env('SESSION_CLOSE_GRACE', 15)),
+    ],
 
     /*
     |--------------------------------------------------------------------------

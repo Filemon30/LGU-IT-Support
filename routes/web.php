@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\SessionLifecycleController;
 use App\Http\Controllers\SubmitRequestController;
 use App\Http\Controllers\TrackRequestController;
 use Illuminate\Support\Facades\Route;
@@ -77,6 +78,12 @@ Route::post('/login', [AuthController::class, 'login'])
 */
 
 Route::middleware('session.auth')->group(function () {
+
+    Route::post('/session/heartbeat', [SessionLifecycleController::class, 'heartbeat'])
+        ->name('session.heartbeat');
+
+    Route::post('/session/tab-close', [SessionLifecycleController::class, 'tabClose'])
+        ->name('session.tab.close');
 
     Route::post('/session/broadcasting/auth', [AuthController::class, 'authorizeBroadcast'])
         ->name('session.broadcasting.auth');
