@@ -16,7 +16,7 @@
     <meta name="reverb-host" content="{{ config('broadcasting.connections.reverb.options.host') }}">
     <meta name="reverb-port" content="{{ config('broadcasting.connections.reverb.options.port') }}">
 
-    @if (config('session.browser_lifecycle.enabled'))
+    @if (config('session.browser_lifecycle.enabled', true))
         <meta name="session-heartbeat-url" content="{{ route('session.heartbeat') }}">
         <meta name="session-close-url" content="{{ route('session.tab.close') }}">
         <meta name="session-login-url" content="{{ route('login') }}">
@@ -45,7 +45,7 @@
 
     <script src="{{ asset('assets/js/app.js') }}"></script>
 
-    @if (config('session.browser_lifecycle.enabled'))
+    @if (config('session.browser_lifecycle.enabled', true))
         <script src="{{ asset('assets/js/session-lifecycle.js') }}" defer></script>
     @endif
 

@@ -58,10 +58,21 @@ class EnsureUserIsLoggedIn
             } elseif (BrowserSession::enabled()) {
                 $closedAt = (int) $session->get(BrowserSession::CLOSED_AT, 0);
 
+                // The account-level closure cache is a second copy of the same
+                // signal. If the session write was lost but the cache was not,
+                // an explicit visit to the sign-in page still ends the session.
+                if ($closedAt === 0 && $mode === 'guest') {
+                    $closedAt = (int) (BrowserSession::closingStartedAt($session->get('user_acc_id')) ?? 0);
+                }
+
                 if ($closedAt > 0) {
-                    if ($now->timestamp - $closedAt > BrowserSession::closeGrace()) {
-                        // No request arrived during the closure grace period, so
-                        // the last tab really was closed.
+                    $graceExpired = $now->timestamp - $closedAt > BrowserSession::closeGrace();
+
+                    if ($graceExpired || $mode === 'guest') {
+                        // No request arrived during the closure grace period, or
+                        // the browser opened the sign-in page. In both cases the
+                        // old session must not be revived: release the account
+                        // and show the login form even inside the grace period.
                         $this->invalidate($request, release: true);
                         $isLoggedIn = false;
                         $lifecycleExpired = true;

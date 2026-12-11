@@ -37,7 +37,10 @@ stored in the authenticated session, so closing one of several tabs leaves the
 session active. A closure starts a short grace period; any refresh,
 navigation, form post, or heartbeat from the session cancels it. When the grace
 period ends without a request, the server releases the account and destroys
-the session. If the browser cannot deliver a closure notification (crash,
+the session. Opening the sign-in page after a reported closure always finishes
+the old session, even inside the grace period, so the user must enter
+credentials again. A browser that no longer has the old session cookie can sign
+in immediately. If the browser cannot deliver a closure notification (crash,
 forced kill, offline), the heartbeat expiration is the fallback.
 
 Configuration values are in seconds:
@@ -55,9 +58,10 @@ Keep `SESSION_EXPIRE_ON_CLOSE=true` so the session cookie is not persisted
 after a full browser close. `SESSION_LIFECYCLE_ENABLED=false` disables only the
 tab/heartbeat layer and leaves the normal session lifetime in effect.
 `SESSION_HEARTBEAT_EXPIRATION=0` keeps the tab layer for graceful closures but
-disables the inactivity fallback. Browsers throttle background timers and may
-restore session cookies after a crash; server-side expiry and the existing
-single-session rule remain the final authority.
+disables the inactivity fallback. Rebuild the config cache after changing these
+values. Browsers throttle background timers and may restore session cookies
+after a crash, so the server-side closure check and heartbeat expiry remain the
+final authority.
 
 ### Updating an existing installation
 

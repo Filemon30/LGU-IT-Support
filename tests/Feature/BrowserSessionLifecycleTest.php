@@ -192,7 +192,7 @@ class BrowserSessionLifecycleTest extends TestCase
         $this->browser($cookie)->get(route('dashboard'))->assertUnauthorized();
     }
 
-    public function test_a_fresh_browser_is_still_blocked_inside_the_closure_grace_period(): void
+    public function test_a_fresh_browser_can_sign_in_immediately_after_a_reported_closure(): void
     {
         $this->freezeTime();
         $user = $this->account();
@@ -204,10 +204,61 @@ class BrowserSessionLifecycleTest extends TestCase
             'last_tab' => '1',
         ])->assertNoContent();
 
+        // A restarted browser no longer has the old session. It may already
+        // have received a fresh guest session from the landing page, so the
+        // sign-in must still not wait for the grace period.
         $this->travel(5)->seconds();
-        $this->login($user)
-            ->assertRedirect(route('login'))
-            ->assertSessionHas('login_error_title', 'Account Already Signed In');
+        $guestCookie = $this->sessionId($this->browser()->get(route('home')));
+        $this->browser($guestCookie)->post(route('login.store'), [
+            'email' => $user->account->email,
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard'));
+
+        $this->assertNull(BrowserSession::closingStartedAt($user->account()->firstOrFail()->user_acc_id));
+        $this->browser($cookie)->get(route('dashboard'))->assertUnauthorized();
+    }
+
+    public function test_opening_the_login_page_after_a_tab_close_requires_a_new_sign_in(): void
+    {
+        $this->freezeTime();
+        $user = $this->account();
+        $cookie = $this->sessionId($this->login($user));
+
+        $this->browser($cookie)->postJson(route('session.heartbeat'), ['tab_id' => 'tab-12345678'])->assertOk();
+        $this->browser($cookie)->post(route('session.tab.close'), [
+            'tab_id' => 'tab-12345678',
+            'last_tab' => '1',
+        ])->assertNoContent();
+
+        // Even inside the closure grace period, an explicit visit to the
+        // sign-in page must not redirect straight back to the dashboard.
+        $this->browser($cookie)->get(route('login'))
+            ->assertOk()
+            ->assertViewIs('auth.login')
+            ->assertSessionMissing('logged_in');
+
+        $this->assertDatabaseMissing('sessions', ['id' => $cookie]);
+        $this->assertNull($user->account()->firstOrFail()->active_session_hash);
+        $this->assertNull(BrowserSession::closingStartedAt($user->account()->firstOrFail()->user_acc_id));
+
+        // The old browser cookie can no longer reach a protected page.
+        $this->browser($cookie)->get(route('dashboard'))->assertUnauthorized();
+    }
+
+    public function test_the_login_page_finalizes_a_closure_recorded_only_in_the_account_cache(): void
+    {
+        $user = $this->account();
+        $cookie = $this->sessionId($this->login($user));
+
+        BrowserSession::rememberClosing($user->account()->firstOrFail()->user_acc_id);
+
+        $this->browser($cookie)->get(route('login'))
+            ->assertOk()
+            ->assertViewIs('auth.login')
+            ->assertSessionMissing('logged_in');
+
+        $this->assertNull($user->account()->firstOrFail()->active_session_hash);
+        $this->assertNull(BrowserSession::closingStartedAt($user->account()->firstOrFail()->user_acc_id));
     }
 
     public function test_tab_closure_and_heartbeat_are_csrf_protected(): void
@@ -236,6 +287,16 @@ class BrowserSessionLifecycleTest extends TestCase
         } finally {
             $this->app->instance('env', 'testing');
         }
+    }
+
+    public function test_authenticated_pages_load_the_browser_lifecycle_client(): void
+    {
+        $cookie = $this->sessionId($this->login($this->account()));
+
+        $this->browser($cookie)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('session-heartbeat-url', false)
+            ->assertSee('assets/js/session-lifecycle.js', false);
     }
 
     public function test_protected_pages_cannot_be_served_from_the_browser_cache(): void
