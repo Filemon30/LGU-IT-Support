@@ -4,10 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="broadcast-auth-url" content="{{ route('session.broadcasting.auth') }}">
     <meta name="reverb-key" content="{{ config('broadcasting.connections.reverb.key') }}">
     <meta name="reverb-host" content="{{ config('broadcasting.connections.reverb.options.host') }}">
     <meta name="reverb-port" content="{{ config('broadcasting.connections.reverb.options.port') }}">
-    <link rel="icon" type="image/png" href="{{ asset('assets/images/biringan.png') }}">
+    <link rel="icon" type="image/webp" href="{{ asset('assets/images/biringan-mark.webp') }}">
     <title>Ticket Dashboard - City of Biringan EnchantaTech</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -29,7 +30,7 @@
             <div class="flex min-w-0 items-center gap-2 sm:gap-3">
 
                 <img
-                    src="{{ asset('assets/images/biringan.png') }}"
+                    src="{{ asset('assets/images/biringan-mark.webp') }}"
                     alt="City of Biringan Logo"
                     class="h-10 w-10 shrink-0 object-contain sm:h-12 sm:w-12"
                 >
@@ -543,7 +544,10 @@
             refreshDashboardCounters();
         }
 
+        var refreshingCounters = false;
         function refreshDashboardCounters() {
+            if (document.hidden || refreshingCounters) return;
+            refreshingCounters = true;
             fetch(window.location.href, { cache: 'no-store' })
                 .then(function (response) {
                     if (!response.ok) throw new Error('Dashboard refresh failed');
@@ -571,7 +575,8 @@
                     }
                     recalcPriorityBars();
                 })
-                .catch(function (error) { console.error(error); });
+                .catch(function (error) { console.error(error); })
+                .finally(function () { refreshingCounters = false; });
         }
 
         function updateDateTime() {
@@ -597,6 +602,7 @@
         updateDateTime();
         setInterval(updateDateTime, 1000);
         setInterval(refreshDashboardCounters, 60000);
+        document.addEventListener('visibilitychange', refreshDashboardCounters);
 
 
         /*
@@ -609,7 +615,7 @@
             function bindEcho() {
                 if (!window.Echo) return false;
 
-                window.Echo.channel('tickets')
+                window.Echo.private('tickets')
                     .listen('.new-ticket', (e) => {
                         queueTicket(e);
                     })
@@ -629,13 +635,7 @@
                 return true;
             }
 
-            if (!bindEcho()) {
-                var tries = 0;
-                var timer = setInterval(function () {
-                    tries++;
-                    if (bindEcho() || tries > 50) clearInterval(timer);
-                }, 200);
-            }
+            if (!bindEcho()) window.addEventListener('app:echo-ready', bindEcho, { once: true });
         });
     </script>
 

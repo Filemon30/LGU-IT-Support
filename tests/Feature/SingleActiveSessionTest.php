@@ -61,6 +61,7 @@ class SingleActiveSessionTest extends TestCase
         $user = $this->account('Barangay Representative', 'barangay');
         $first = $this->browser()->login($user)->assertRedirect(route('dashboard'));
         $oldCookie = $this->sessionId($first);
+        $this->browser($oldCookie)->get(route('notifications.unreadCount'))->assertOk();
 
         $this->travel(90)->seconds();
         $this->browser($oldCookie)->get(route('notifications.unreadCount'))->assertOk();
@@ -73,6 +74,23 @@ class SingleActiveSessionTest extends TestCase
         $this->browser($oldCookie)->post(route('logout'))->assertRedirect(route('login'));
         $this->browser($oldCookie)->get(route('notifications.unreadCount'))->assertUnauthorized();
         $this->browser($this->sessionId($replacement))->get(route('notifications.unreadCount'))->assertOk();
+    }
+
+    public function test_a_sign_in_whose_cookie_never_returns_does_not_hold_the_account_for_the_full_lifetime(): void
+    {
+        $this->freezeTime();
+        $user = $this->account('Staff', 'staff');
+        $unconfirmed = $this->browser()->login($user)->assertRedirect(route('dashboard'));
+
+        $this->browser()->login($user)->assertSessionHas('login_error_title', 'Account Already Signed In');
+        $this->travel(61)->seconds();
+
+        $replacement = $this->browser()->login($user)->assertRedirect(route('dashboard'));
+        $this->browser($this->sessionId($unconfirmed))->get(route('dashboard'))->assertUnauthorized();
+        $this->browser($this->sessionId($replacement))->get(route('notifications.unreadCount'))->assertOk();
+
+        $this->travel(61)->seconds();
+        $this->browser()->login($user)->assertSessionHas('login_error_title', 'Account Already Signed In');
     }
 
     public function test_sign_in_rotates_the_session_and_logout_requires_csrf_and_releases_the_account(): void

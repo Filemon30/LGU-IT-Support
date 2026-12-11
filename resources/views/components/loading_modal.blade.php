@@ -86,7 +86,7 @@
 
             <div class="loading-logo-wrap">
                 <img
-                    src="{{ asset('assets/images/biringan.png') }}"
+                    src="{{ asset('assets/images/biringan-mark.webp') }}"
                     alt="Logo"
                     class="loading-logo"
                 />

@@ -140,9 +140,15 @@ if (loginForm) {
 
 
         // Block submission if any input is empty
-        if (!isValid) {
+        if (!isValid || loginForm.dataset.submitting === 'true') {
             event.preventDefault();
+        } else {
+            loginForm.dataset.submitting = 'true';
         }
+    });
+
+    window.addEventListener('pageshow', function () {
+        delete loginForm.dataset.submitting;
     });
 
 

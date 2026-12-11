@@ -19,15 +19,16 @@ class EnsureUserIsLoggedIn
         $isLoggedIn = false;
 
         if ($session->get('logged_in') === true) {
-            $now = now()->timestamp;
+            $now = now();
             $currentSession = UserAccount::forCurrentSession($request)
-                ->where('active_session_last_activity', '>', UserAccount::sessionCutoff($now))
+                ->withActiveSession($now)
                 ->whereHas('user', fn ($query) => $query->whereKey($session->get('user_id'))
                     ->where('status', 'Active')
                     ->whereHas('role', fn ($role) => $role->whereRaw('LOWER(role_name) = ?', [$session->get('role')])));
 
-            $updated = (clone $currentSession)->where('active_session_last_activity', '<', $now)
-                ->toBase()->update(['active_session_last_activity' => $now]);
+            $updated = (clone $currentSession)->where(fn ($query) => $query
+                ->whereNull('active_session_last_activity')->orWhere('active_session_last_activity', '<', $now->timestamp))
+                ->toBase()->update(['active_session_last_activity' => $now->timestamp]);
 
             // Another request from the same browser may have already recorded this second.
             $isLoggedIn = $updated || $currentSession->useWritePdo()->exists();

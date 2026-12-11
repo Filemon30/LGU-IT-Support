@@ -13,6 +13,7 @@ use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Traits\SendsNotifications;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -111,21 +112,29 @@ class PageController extends Controller
     /**
      * Client tickets.
      */
-    public function tickets()
+    public function tickets(Request $request)
     {
         $userId = (int) session('user_id');
+        $search = trim((string) ($request->validate(['search' => 'nullable|string|max:200'])['search'] ?? ''));
 
-        $tickets = Ticket::with([
+        $query = Ticket::with([
             'requester.barangay',
             'requester.division.office',
             'issue.category',
             'priority',
         ])
             ->where('assigned_to', $userId)
-            ->where('ticket_status', '!=', 'Soft Delete')
-            ->latest('created_at')
-            ->get()
-            ->map(fn (Ticket $ticket) => [
+            ->where('tickets.ticket_status', '!=', 'Soft Delete');
+
+        if ($search !== '') {
+            $this->searchAssignedTickets($query, $search);
+        }
+
+        $tickets = $query->latest('tickets.created_at')
+            ->orderByDesc('tickets.ticket_id')
+            ->paginate(50, ['tickets.*'])
+            ->withQueryString()
+            ->through(fn (Ticket $ticket) => [
                 'ticket_ref_num' => $ticket->ticket_ref_num,
                 'requester_name' => $this->requesterName($ticket),
                 'requesters_name' => $ticket->requesters_name ?: '-',
@@ -138,7 +147,39 @@ class PageController extends Controller
                 'created_at' => $ticket->created_at,
             ]);
 
+        if ($request->header('X-Ticket-Fragment') === 'list') {
+            return response()->view('clients.tickets.list', compact('tickets'))
+                ->header('Cache-Control', 'private, no-store');
+        }
+
         return $this->ajaxView('clients.tickets.index', compact('tickets'));
+    }
+
+    private function searchAssignedTickets(Builder $tickets, string $search): void
+    {
+        $concat = fn (array $parts) => DB::getDriverName() === 'sqlite'
+            ? '('.implode(' || ', $parts).')'
+            : 'CONCAT('.implode(', ', $parts).')';
+        $barangay = $concat(["'Barangay - '", "COALESCE(barangays.barangay_name, 'Unknown')"]);
+        $office = $concat(['offices.office_name', "' - '", 'divisions.division_name']);
+        $requester = "CASE WHEN requesters.requester_type = 'Barangay' THEN {$barangay}
+            ELSE COALESCE({$office}, offices.office_name, divisions.division_name, 'Unknown requester') END";
+        $searchText = $concat([
+            'tickets.ticket_ref_num', "' '", $requester, "' '",
+            "COALESCE(categories.category_name, 'Uncategorized')", "' '",
+            "COALESCE(priority_levels.priority_name, 'Unspecified')", "' '",
+            "CASE WHEN tickets.ticket_status = 'Confirmed' THEN 'Pending' ELSE tickets.ticket_status END",
+        ]);
+        $literal = strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']);
+
+        $tickets->leftJoin('requesters', 'requesters.requester_id', '=', 'tickets.requester_id')
+            ->leftJoin('barangays', 'barangays.barangay_id', '=', 'requesters.barangay_id')
+            ->leftJoin('divisions', 'divisions.division_id', '=', 'requesters.division_id')
+            ->leftJoin('offices', 'offices.office_id', '=', 'divisions.office_id')
+            ->leftJoin('issues', 'issues.issue_id', '=', 'tickets.issue_id')
+            ->leftJoin('categories', 'categories.category_id', '=', 'issues.category_id')
+            ->leftJoin('priority_levels', 'priority_levels.priority_level_id', '=', 'tickets.priority_level_id')
+            ->whereRaw("LOWER({$searchText}) LIKE ? ESCAPE '!'", ['%'.$literal.'%']);
     }
 
     public function updateTicketStatus(Request $request, int $ticket)

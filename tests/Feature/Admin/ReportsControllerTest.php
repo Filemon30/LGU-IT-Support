@@ -131,6 +131,20 @@ class ReportsControllerTest extends TestCase
         $this->assertStringContainsString('Network', $content);
     }
 
+    public function test_cached_summary_is_refreshed_after_ticket_changes(): void
+    {
+        $this->actingAsAdmin();
+        $ticket = $this->createTicket('Hardware', 'Pending', '2026-11-05 10:00:00');
+        $url = '/admin/reports?date_from=&date_to=';
+
+        $this->get($url)->assertOk()->assertViewHas('summary.open', 1);
+        $this->get($url)->assertOk()->assertViewHas('summary.open', 1);
+
+        $ticket->update(['ticket_status' => 'Resolved', 'resolved_at' => '2026-11-05 11:00:00']);
+
+        $this->get($url)->assertOk()->assertViewHas('summary.open', 0)->assertViewHas('summary.resolved', 1);
+    }
+
     public function test_guest_cannot_access_reports(): void
     {
         $this->get('/admin/reports')->assertStatus(401);

@@ -71,6 +71,26 @@ class TicketControllerTest extends TestCase
             ->assertSee('Requester Name:');
     }
 
+    public function test_filters_page_rows_but_global_selection_covers_every_matching_ticket(): void
+    {
+        $this->actingAsAdmin();
+        $first = Ticket::factory()->resolved()->create();
+        $rest = Ticket::factory()->count(50)->resolved()->create(
+            $first->only(['requester_id', 'issue_id', 'priority_level_id'])
+        );
+        $last = $rest->last();
+        $filters = ['status' => 'Resolved'];
+
+        $this->postJson(route('admin.tickets.filter'), $filters)
+            ->assertOk()->assertJsonPath('page', 1)->assertJsonPath('lastPage', 2)
+            ->assertDontSee($last->ticket_ref_num);
+        $this->postJson(route('admin.tickets.filter'), [...$filters, 'page' => 2])
+            ->assertOk()->assertJsonPath('page', 2)->assertSee($last->ticket_ref_num);
+        $this->postJson(route('admin.tickets.filter'), [...$filters, 'selection' => true])
+            ->assertOk()->assertJsonCount(51, 'selection')
+            ->assertJsonPath('selection.'.$last->ticket_id, 'Resolved');
+    }
+
     public function test_assigning_ticket_notifies_only_the_selected_staff_member(): void
     {
         Event::fake([TicketAssigned::class]);

@@ -2,21 +2,21 @@
 
 namespace App\Events;
 
-use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class TicketStatusUpdated implements ShouldBroadcastNow
+class TicketStatusUpdated implements ShouldBroadcast
 {
-    use Dispatchable, InteractsWithSockets, SerializesModels;
+    use Dispatchable, InteractsWithSockets, QueuesBroadcasts, SerializesModels;
 
     public function __construct(public int $ticketId, public string $status) {}
 
     public function broadcastOn(): array
     {
-        return [new Channel('tickets')];
+        return [new PrivateChannel('tickets')];
     }
 
     public function broadcastAs(): string

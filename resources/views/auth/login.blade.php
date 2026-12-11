@@ -3,26 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="{{ asset('assets/css/login.css') }}?v=3">
-    <link rel="icon" type="image/png" href="{{ asset('assets/images/biringan.png') }}">
+    <link rel="icon" type="image/webp" href="{{ asset('assets/images/biringan-mark.webp') }}">
 
     <title>City of Biringan - EnchantaTech | Login</title>
 
     @vite([
         'resources/css/app.css',
-        'resources/js/app.js',
         'public/assets/css/landing.css',
         'public/assets/css/login.css'
     ])
 
-    <script src="{{ asset('assets/js/auth.js') }}"></script>
+    <script src="{{ asset('assets/js/auth.js') }}" defer></script>
 </head>
 <body class="min-h-screen">
 
     <x-header
         title="ENCHANTATECH"
         subtitle="City of Biringan"
-        logo="{{ asset('assets/images/biringan.png') }}"
+        logo="{{ asset('assets/images/biringan-mark.webp') }}"
         background="#ffffff"
         textColor="#111827"
     />
@@ -70,7 +68,7 @@
                 <div class="signin-logo">
 
                     <!-- <img
-                        src="{{ asset('assets/images/biringan.png') }}"
+                        src="{{ asset('assets/images/biringan-mark.webp') }}"
                         alt="Biringan"
                     > -->
                     <i class="ti ti-shield-lock text-2xl"></i>

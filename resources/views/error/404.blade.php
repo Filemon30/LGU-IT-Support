@@ -3,14 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="{{ asset('assets/css/login.css') }}">
-    <link rel="icon" type="image/png" href="{{ asset('assets/images/biringan.png') }}">
+    <link rel="icon" type="image/webp" href="{{ asset('assets/images/biringan-mark.webp') }}">
 
     <title>404 - Page Not Found | ENCHATECH</title>
 
     @vite([
+        'public/assets/css/login.css',
         'resources/css/app.css',
-        'resources/js/app.js'
     ])
 
     <style>

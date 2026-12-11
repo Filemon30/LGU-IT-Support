@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\UserAccount;
 use App\Traits\LogsTransactions;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -23,6 +25,21 @@ class AuthController extends Controller
     public function showLoginForm()
     {
         return view('auth.login');
+    }
+
+    public function authorizeBroadcast(Request $request): mixed
+    {
+        $request->validate([
+            'channel_name' => 'required|string|max:200|starts_with:private-',
+            'socket_id' => ['required', 'string', 'max:80', 'regex:/^\d+\.\d+$/'],
+        ]);
+
+        $request->setUserResolver(fn () => new GenericUser([
+            'id' => $request->session()->get('user_id'),
+            'role' => $request->session()->get('role'),
+        ]));
+
+        return Broadcast::auth($request);
     }
 
     /**
@@ -69,10 +86,12 @@ class AuthController extends Controller
             }
 
             $user = User::where('user_acc_id', $account->user_acc_id)
-                ->where('status', 'Active')
-                ->with('role', 'information')
+                ->where('users.status', 'Active')
+                ->join('roles', 'roles.role_id', '=', 'users.role_id')
+                ->join('user_informations', 'user_informations.user_info_id', '=', 'users.user_info_id')
                 ->useWritePdo()
-                ->first();
+                ->first(['users.user_id', 'users.staff_ref_num', 'roles.role_name',
+                    'user_informations.first_name', 'user_informations.last_name']);
 
             if ($user) {
                 $timebox->returnEarly();
@@ -87,19 +106,17 @@ class AuthController extends Controller
 
         $token = Str::random(64);
         $now = now();
-        $cutoff = UserAccount::sessionCutoff($now->timestamp);
         $eligibleAccount = UserAccount::whereKey($account->getKey())
             ->where('password_hash', $account->password_hash)
             ->whereHas('user', fn ($query) => $query->whereKey($user->getKey())->where('status', 'Active'));
 
-        $claimed = DB::transaction(function () use ($eligibleAccount, $user, $request, $token, $now, $cutoff) {
+        $claimed = DB::transaction(function () use ($eligibleAccount, $user, $request, $token, $now) {
             // The single conditional write arbitrates concurrent sign-ins across devices.
             $claimed = (clone $eligibleAccount)
-                ->where(fn ($query) => $query->whereNull('active_session_hash')
-                    ->orWhere('active_session_last_activity', '<=', $cutoff))
+                ->whereNot(fn ($query) => $query->withActiveSession($now))
                 ->update([
                     'active_session_hash' => UserAccount::sessionHash($token, $request),
-                    'active_session_last_activity' => $now->timestamp,
+                    'active_session_last_activity' => null,
                     'last_login_at' => $now,
                 ]);
 
@@ -111,7 +128,7 @@ class AuthController extends Controller
         });
 
         if (! $claimed) {
-            if (! $eligibleAccount->useWritePdo()->exists()) {
+            if (! $eligibleAccount->withActiveSession($now)->useWritePdo()->exists()) {
                 return $this->invalidCredentials();
             }
 
@@ -120,7 +137,7 @@ class AuthController extends Controller
             ])->with('login_error_title', 'Account Already Signed In')->onlyInput('email');
         }
 
-        $role = strtolower($user->role->role_name);
+        $role = strtolower($user->role_name);
         $request->session()->regenerate(true);
         $request->session()->put([
             'logged_in' => true,
@@ -128,7 +145,7 @@ class AuthController extends Controller
             'user_acc_id' => $account->getKey(),
             'active_session_token' => $token,
             'role' => $role,
-            'user_name' => $user->information->first_name.' '.$user->information->last_name,
+            'user_name' => $user->first_name.' '.$user->last_name,
             'staff_ref_num' => $user->staff_ref_num,
         ]);
 

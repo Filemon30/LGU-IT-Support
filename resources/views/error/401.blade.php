@@ -10,20 +10,15 @@
 
     <link
         rel="icon"
-        type="image/png"
-        href="{{ asset('assets/images/biringan.png') }}"
-    >
-
-    <link
-        rel="stylesheet"
-        href="{{ asset('assets/css/login.css') }}"
+        type="image/webp"
+        href="{{ asset('assets/images/biringan-mark.webp') }}"
     >
 
     <title>401 - Authentication Required | ENCHATECH</title>
 
     @vite([
+        'public/assets/css/login.css',
         'resources/css/app.css',
-        'resources/js/app.js'
     ])
 </head>
 

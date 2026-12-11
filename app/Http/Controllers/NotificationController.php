@@ -11,6 +11,7 @@ class NotificationController extends Controller
     {
         $notifications = Notification::where('user_id', session('user_id'))
             ->orderBy('created_at', 'desc')
+            ->orderByDesc('notification_id')
             ->paginate(15);
 
         $unreadCount = Notification::where('user_id', session('user_id'))

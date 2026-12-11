@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class SystemSetting extends Model
@@ -26,11 +28,22 @@ class SystemSetting extends Model
 
     public static function current(): self
     {
-        if (! Schema::hasTable('system_settings')) {
-            return new static;
-        }
+        $attributes = Cache::memo()->remember('system-settings.current', 300, function () {
+            if (! Schema::hasTable('system_settings')) {
+                return null;
+            }
 
-        return static::find(1) ?? new static;
+            return static::find(1)?->getAttributes() ?? [];
+        });
+
+        return $attributes ? (new static)->newFromBuilder($attributes) : new static;
+    }
+
+    protected static function booted(): void
+    {
+        $invalidate = fn () => DB::afterCommit(fn () => Cache::memo()->forget('system-settings.current'));
+        static::saved($invalidate);
+        static::deleted($invalidate);
     }
 
     public function formatDate(?CarbonInterface $date): string

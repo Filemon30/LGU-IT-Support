@@ -14,8 +14,8 @@
 
     <link
         rel="icon"
-        type="image/png"
-        href="{{ asset('assets/images/biringan.png') }}"
+        type="image/webp"
+        href="{{ asset('assets/images/biringan-mark.webp') }}"
     >
 
     <title>
@@ -25,11 +25,9 @@
 
     @vite([
         'resources/css/app.css',
-        'resources/js/app.js'
+        'public/assets/css/landing.css',
+        'public/assets/css/login.css',
     ])
-
-    <link rel="stylesheet" href="{{ asset('assets/css/landing.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/login.css') }}">
 
     <style>
         body {
@@ -48,7 +46,7 @@
     <x-header
         title="ENCHANTATECH"
         subtitle="City of Biringan"
-        logo="{{ asset('assets/images/biringan.png') }}"
+        logo="{{ asset('assets/images/biringan-mark.webp') }}"
         background="#ffffff"
         textColor="#111827"
     />
