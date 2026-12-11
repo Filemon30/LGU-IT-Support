@@ -111,11 +111,19 @@ class AuthController extends Controller
             ->where('password_hash', $account->password_hash)
             ->whereHas('user', fn ($query) => $query->whereKey($user->getKey())->where('status', 'Active'));
 
-        // A tab closure reported after the grace period frees the account even
-        // though the old server-side session row has not been touched yet.
+        // A reported tab closure frees the account even though the old
+        // server-side session row has not been touched yet. After the grace
+        // period any browser may claim it. Inside the grace period only the
+        // session that reported the closure waits, because a refresh or
+        // navigation would still send that same session. A restarted browser
+        // (even one that already received a fresh guest session from the
+        // landing page) may sign in immediately.
         $closedAt = BrowserSession::closingStartedAt($account->getKey());
+        $session = $request->session();
+        $sameSessionReportedClosure = $session->get('logged_in') === true
+            && (string) $session->get('user_acc_id') === (string) $account->getKey();
         $mayReplaceClosingSession = $closedAt !== null
-            && $now->timestamp - $closedAt >= BrowserSession::closeGrace();
+            && (! $sameSessionReportedClosure || $now->timestamp - $closedAt >= BrowserSession::closeGrace());
 
         $claimed = DB::transaction(function () use ($eligibleAccount, $user, $account, $request, $token, $now, $mayReplaceClosingSession) {
             // The single conditional write arbitrates concurrent sign-ins across devices.
