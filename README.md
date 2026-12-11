@@ -73,6 +73,9 @@ display preferences until this migration is applied; saving settings requires th
 
 ### Verification and development
 
+[Performance audit and deployment guide](docs/performance.md) records the measured
+changes, database indexes, cache lifetimes, and production commands.
+
 `composer test` runs PHPUnit against SQLite in-memory, not the configured development
 MySQL database. Use `npm run build` to verify frontend assets. Configure Reverb and run
 `php artisan reverb:start` for live broadcasts; without Reverb, ordinary page loads and
@@ -120,7 +123,7 @@ docker run -d --name lgu-it-support -p 8000:80 --env-file .env.docker -v lgu-it-
 ```
 
 Open <http://localhost:8000>. To apply pending migrations after backing up the target
-database, run this explicitly; the image never migrates or seeds on startup:
+database, use Artisan inside the running container:
 
 ```powershell
 docker exec --user www-data lgu-it-support php artisan migrate --force
@@ -137,6 +140,14 @@ to the actual public `https://` URL. Production installations with an HTTPS `APP
 generate HTTPS links, form actions, and route redirects even when the host forwards
 HTTP to Apache. Set `ASSET_URL` to the same public HTTPS origin if configured; do not
 leave example hostnames in either value. Local HTTP development remains unchanged.
+
+To apply the two auth migrations on a Render Docker service without Shell access,
+deploy a build that includes `docker/start.sh` and clear any **Docker Command**
+override so Render uses the image's startup command. In the web service's
+**Environment** tab, add `RUN_AUTH_MIGRATIONS=true`, then select **Save, rebuild, and deploy**.
+The startup script applies the login audit and active-session migrations to the
+configured database before starting Apache. Confirm the migration results in
+**Logs** and test sign-in. Remove the variable after a successful deploy.
 
 The web image starts Reverb alongside Apache and proxies `/app` (WebSocket) and
 `/apps` (server-side broadcast API) to Reverb on `127.0.0.1:8080`, so the public

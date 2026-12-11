@@ -78,6 +78,9 @@ Route::post('/login', [AuthController::class, 'login'])
 
 Route::middleware('session.auth')->group(function () {
 
+    Route::post('/session/broadcasting/auth', [AuthController::class, 'authorizeBroadcast'])
+        ->name('session.broadcasting.auth');
+
     /*
     |--------------------------------------------------------------------------
     | Client Routes (staff / barangay)

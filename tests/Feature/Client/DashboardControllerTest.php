@@ -38,6 +38,28 @@ class DashboardControllerTest extends TestCase
         ]);
     }
 
+    public function test_ticket_search_spans_all_pages_and_excludes_other_staff_tickets(): void
+    {
+        $staff = $this->actingAsStaff();
+        $other = $this->createStaffUser();
+        $own = Ticket::factory()->confirmed()->create([
+            'assigned_to' => $staff->getKey(),
+            'ticket_ref_num' => 'TKT-FIND-OLD',
+            'created_at' => now()->subDay(),
+        ]);
+        Ticket::factory()->count(50)->create($own->only(['requester_id', 'issue_id', 'priority_level_id', 'assigned_to']));
+        Ticket::factory()->create([
+            ...$own->only(['requester_id', 'issue_id', 'priority_level_id']),
+            'assigned_to' => $other->getKey(),
+            'ticket_ref_num' => 'TKT-FIND-OTHER',
+        ]);
+
+        $this->get('/tickets')->assertOk()->assertDontSee($own->ticket_ref_num);
+        $this->get('/tickets?search=FIND', ['X-Ticket-Fragment' => 'list'])
+            ->assertOk()->assertSee($own->ticket_ref_num)->assertDontSee('TKT-FIND-OTHER')
+            ->assertDontSee('csrf-token');
+    }
+
     private function actingAsStaff(?User $user = null): User
     {
         $user ??= $this->createStaffUser();

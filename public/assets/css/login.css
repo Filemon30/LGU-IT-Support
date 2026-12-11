@@ -57,7 +57,7 @@
             rgba(7, 31, 69, 0.15) 75%,
             transparent 100%
         ),
-        url('/assets/images/city-hall.png');
+        url('../images/city-hall.webp');
 
     background-size: cover;
     background-position: center;

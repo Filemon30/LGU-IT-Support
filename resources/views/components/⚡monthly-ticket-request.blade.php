@@ -16,12 +16,14 @@ new class extends Component
 
     public function with(): array
     {
+        $this->year = max(2020, min((int) date('Y'), $this->year));
+
         return [
             'years' => array_combine(range((int) date('Y'), 2020), range((int) date('Y'), 2020)),
 
             'currentYear' => (int) date('Y'),
 
-            'chart' => $this->chartData(),
+            'chart' => Ticket::rememberStatistics('monthly-chart.'.$this->year, fn () => $this->chartData(), date('Y-m')),
         ];
     }
 
@@ -57,12 +59,12 @@ new class extends Component
                     Carbon::create($this->year, 1, 1)->startOfYear(),
                     Carbon::create($this->year, 12, 31)->endOfYear(),
                 ])
-                ->selectRaw('DATE(tickets.created_at) as ticket_date, categories.category_id as category_id, COUNT(*) as total')
-                ->groupByRaw('DATE(tickets.created_at), categories.category_id')
+                ->selectRaw('SUBSTR(DATE(tickets.created_at), 1, 7) as ticket_month, categories.category_id as category_id, COUNT(*) as total')
+                ->groupByRaw('SUBSTR(DATE(tickets.created_at), 1, 7), categories.category_id')
                 ->get();
 
             foreach ($rows as $row) {
-                $month = (int) substr($row->ticket_date, 5, 2);
+                $month = (int) substr($row->ticket_month, 5, 2);
 
                 if ($month < 1 || $month > 12) {
                     continue;
@@ -87,12 +89,12 @@ new class extends Component
                     Carbon::create($this->year, 1, 1)->startOfYear(),
                     Carbon::create($this->year, 12, 31)->endOfYear(),
                 ])
-                ->selectRaw('DATE(created_at) as ticket_date, COUNT(*) as total')
-                ->groupByRaw('DATE(created_at)')
+                ->selectRaw('SUBSTR(DATE(created_at), 1, 7) as ticket_month, COUNT(*) as total')
+                ->groupByRaw('SUBSTR(DATE(created_at), 1, 7)')
                 ->get();
 
             foreach ($rows as $row) {
-                $month = (int) substr($row->ticket_date, 5, 2);
+                $month = (int) substr($row->ticket_month, 5, 2);
 
                 if ($month >= 1 && $month <= 12) {
                     $othersCounts[$month] += (int) $row->total;
@@ -566,22 +568,13 @@ new class extends Component
 
                 $wire.$el.dataset.ticketChartEchoBound = '1';
 
-                window.Echo.channel('tickets')
-                    .listen('.new-ticket', refreshTicketChart)
-                    .listen('.ticket-assigned', refreshTicketChart)
-                    .listen('.ticket-status-updated', refreshTicketChart)
-                    .listen('.ticket-cancelled', refreshTicketChart)
-                    .listen('.ticket-soft-deleted', refreshTicketChart);
+                window.Echo.private('tickets')
+                    .listen('.new-ticket', refreshTicketChart);
 
                 return true;
             }
 
-            if (!bindTicketChartEcho()) {
-                var chartEchoTries = 0;
-                var chartEchoTimer = setInterval(function () {
-                    if (bindTicketChartEcho() || ++chartEchoTries > 50) clearInterval(chartEchoTimer);
-                }, 200);
-            }
+            if (!bindTicketChartEcho()) window.addEventListener('app:echo-ready', bindTicketChartEcho, { once: true });
         </script>
     @endscript
 

@@ -8,8 +8,10 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserAccount;
 use App\Models\UserInformation;
+use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class NotificationControllerTest extends TestCase
@@ -178,14 +180,24 @@ class NotificationControllerTest extends TestCase
     {
         $event = new NotificationCreated(0, 'Title', 'Message', 'NOTIF-0000000001');
 
-        $this->assertSame('admin.notifications', $event->broadcastOn()[0]->name);
+        $this->assertSame('private-admin.notifications', $event->broadcastOn()[0]->name);
     }
 
     public function test_notification_broadcasts_on_user_channel(): void
     {
         $event = new NotificationCreated(42, 'Title', 'Message', 'NOTIF-0000000002');
 
-        $this->assertSame('notifications.42', $event->broadcastOn()[0]->name);
+        $this->assertSame('private-notifications.42', $event->broadcastOn()[0]->name);
+    }
+
+    public function test_broadcasts_can_use_the_dedicated_worker_queue(): void
+    {
+        Queue::fake();
+        config(['broadcasting.queue_events' => true]);
+
+        event(new NotificationCreated(42, 'Title', 'Message', 'NOTIF-0000000002'));
+
+        Queue::assertPushedOn('broadcasts', BroadcastEvent::class);
     }
 
     public function test_admin_layout_listens_to_admin_and_own_notification_channels(): void
@@ -195,8 +207,8 @@ class NotificationControllerTest extends TestCase
         $response = $this->get('/admin/dashboard');
 
         $response->assertOk();
-        $response->assertSee("Echo.channel('admin.notifications')", false);
-        $response->assertSee("Echo.channel('notifications.' + currentUserId)", false);
+        $response->assertSee("Echo.private('admin.notifications')", false);
+        $response->assertSee("Echo.private('notifications.' + currentUserId)", false);
     }
 
     public function test_staff_layout_listens_to_own_notification_channel_only(): void
@@ -206,8 +218,30 @@ class NotificationControllerTest extends TestCase
         $response = $this->get('/dashboard');
 
         $response->assertOk();
-        $response->assertSee("Echo.channel('notifications.' + currentUserId)", false);
-        $response->assertDontSee("Echo.channel('admin.notifications')", false);
+        $response->assertSee("Echo.private('notifications.' + currentUserId)", false);
+        $response->assertDontSee("Echo.private('admin.notifications')", false);
+    }
+
+    public function test_private_channel_authorization_uses_the_current_session_role_and_account(): void
+    {
+        config([
+            'broadcasting.default' => 'reverb',
+            'broadcasting.connections.reverb.key' => 'test-key',
+            'broadcasting.connections.reverb.secret' => 'test-secret',
+            'broadcasting.connections.reverb.app_id' => 'test-app',
+        ]);
+        require base_path('routes/channels.php');
+
+        $endpoint = route('session.broadcasting.auth');
+        $this->postJson($endpoint, ['socket_id' => '1.2', 'channel_name' => 'private-tickets'])->assertUnauthorized();
+
+        $staff = $this->actingAsStaff();
+        $this->postJson($endpoint, ['socket_id' => '1.2', 'channel_name' => 'private-tickets'])
+            ->assertOk()->assertJsonStructure(['auth']);
+        $this->postJson($endpoint, ['socket_id' => '1.2', 'channel_name' => 'private-notifications.'.$staff->getKey()])
+            ->assertOk()->assertJsonStructure(['auth']);
+        $this->postJson($endpoint, ['socket_id' => '1.2', 'channel_name' => 'private-admin.notifications'])->assertForbidden();
+        $this->postJson($endpoint, ['socket_id' => '1.2', 'channel_name' => 'private-notifications.'.($staff->getKey() + 1)])->assertForbidden();
     }
 
     public function test_mark_as_read_sets_read_at(): void

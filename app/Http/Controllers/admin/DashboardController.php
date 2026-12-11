@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -12,29 +13,18 @@ class DashboardController extends Controller
     /**
      * Admin dashboard.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $statusCounts = Ticket::where('ticket_status', '!=', 'Soft Delete')
-            ->select('ticket_status', DB::raw('count(*) as total'))
-            ->groupBy('ticket_status')
-            ->pluck('total', 'ticket_status');
+        [$statusCounts, $priorityCounts, $unassignedCount] = Ticket::rememberStatistics(
+            'admin-dashboard',
+            fn () => $this->ticketCounts(Ticket::where('ticket_status', '!=', 'Soft Delete')),
+        );
 
         $totalTickets = (int) $statusCounts->sum();
         $pendingCount = (int) ($statusCounts['Pending'] ?? 0) + (int) ($statusCounts['Request Reassignment'] ?? 0);
         $confirmedCount = (int) ($statusCounts['Confirmed'] ?? 0);
         $inProgressCount = (int) ($statusCounts['On Progress'] ?? 0);
         $cancelledCount = (int) ($statusCounts['Cancelled'] ?? 0);
-        $unassignedCount = Ticket::whereNull('assigned_to')
-            ->whereNotIn('ticket_status', ['Cancelled', 'Resolved', 'Soft Delete'])
-            ->count();
-
-        $priorityCounts = Ticket::query()
-            ->join('priority_levels', 'tickets.priority_level_id', '=', 'priority_levels.priority_level_id')
-            ->where('tickets.ticket_status', '!=', 'Soft Delete')
-            ->select('priority_levels.priority_name', DB::raw('count(*) as total'))
-            ->groupBy('priority_levels.priority_name')
-            ->pluck('total', 'priority_name');
-
         $criticalCount = (int) ($priorityCounts['Critical'] ?? 0);
         $highCount = (int) ($priorityCounts['High'] ?? 0);
         $mediumCount = (int) ($priorityCounts['Medium'] ?? 0);
@@ -42,7 +32,8 @@ class DashboardController extends Controller
 
         $oneHourAgo = now()->subHour();
 
-        $recentTickets = Ticket::with(['requester.barangay', 'requester.division.office', 'issue.category', 'priority'])
+        $countersOnly = $request->header('X-Ticket-Fragment') === 'dashboard';
+        $recentTickets = $countersOnly ? null : Ticket::with(['requester.barangay', 'requester.division.office', 'issue.category'])
             ->where('ticket_status', '!=', 'Soft Delete')
             ->where('created_at', '>=', $oneHourAgo)
             ->latest('created_at')
@@ -53,7 +44,7 @@ class DashboardController extends Controller
                 $requesterName = 'Unknown';
                 if ($requesterType === 'Barangay' && $ticket->requester->barangay) {
                     $requesterName = $ticket->requester->barangay->barangay_name;
-                } elseif ($ticket->requester->division) {
+                } elseif ($ticket->requester?->division) {
                     $officeName = $ticket->requester->division->office->office_name ?? '';
                     $divName = $ticket->requester->division->division_name ?? '';
                     $requesterName = $officeName.' - '.$divName;
@@ -68,7 +59,7 @@ class DashboardController extends Controller
                 ];
             });
 
-        $reassignmentRequests = Ticket::with(['assignee.information', 'statusHistory' => fn ($query) => $query->where('new_status', 'Request Reassignment')->orderByDesc('history_id')])
+        $reassignmentRequests = Ticket::with(['assignee.information', 'latestReassignment'])
             ->where('ticket_status', 'Request Reassignment')
             ->latest('updated_at')
             ->limit(10)
@@ -84,10 +75,24 @@ class DashboardController extends Controller
                     'ticket_ref_num' => $ticket->ticket_ref_num,
                     'assignee_name' => $assigneeName,
                     'ticket_status' => $ticket->ticket_status,
-                    'reason' => $ticket->statusHistory->first()?->remarks ?: '-',
-                    'created_at' => $ticket->statusHistory->first()?->created_at ?? $ticket->updated_at,
+                    'reason' => $ticket->latestReassignment?->remarks ?: '-',
+                    'created_at' => $ticket->latestReassignment?->created_at ?? $ticket->updated_at,
                 ];
             });
+
+        if ($countersOnly) {
+            return response()->json([
+                'counters' => [
+                    'total' => $totalTickets,
+                    'pending' => $pendingCount,
+                    'confirmed' => $confirmedCount,
+                    'in-progress' => $inProgressCount,
+                    'cancelled' => $cancelledCount,
+                    'unassigned' => $unassignedCount,
+                ],
+                'reassignments' => view('admin.dashboard.reassignments', compact('reassignmentRequests'))->render(),
+            ])->header('Cache-Control', 'private, no-store');
+        }
 
         return $this->ajaxView('admin.dashboard.index', compact(
             'totalTickets',
@@ -113,12 +118,14 @@ class DashboardController extends Controller
         $dashboardDate = now()->startOfDay();
         $nextDay = $dashboardDate->copy()->addDay();
 
-        $statusCounts = Ticket::whereNotIn('ticket_status', ['Cancelled', 'Soft Delete'])
+        $todayTickets = Ticket::whereNotIn('tickets.ticket_status', ['Cancelled', 'Soft Delete'])
             ->where('tickets.created_at', '>=', $dashboardDate)
-            ->where('tickets.created_at', '<', $nextDay)
-            ->select('ticket_status', DB::raw('count(*) as total'))
-            ->groupBy('ticket_status')
-            ->pluck('total', 'ticket_status');
+            ->where('tickets.created_at', '<', $nextDay);
+        [$statusCounts, $priorityCounts, $unassignedCount] = Ticket::rememberStatistics(
+            'ticket-dashboard',
+            fn () => $this->ticketCounts($todayTickets),
+            $dashboardDate->toDateString(),
+        );
 
         $totalTickets = (int) $statusCounts->sum();
         $pendingCount = (int) ($statusCounts['Pending'] ?? 0) + (int) ($statusCounts['Request Reassignment'] ?? 0);
@@ -126,21 +133,6 @@ class DashboardController extends Controller
         $inProgressCount = (int) ($statusCounts['On Progress'] ?? 0);
         $resolvedCount = (int) ($statusCounts['Resolved'] ?? 0);
         $onHoldCount = (int) ($statusCounts['On Hold'] ?? 0);
-        $unassignedCount = Ticket::whereNull('assigned_to')
-            ->where('tickets.created_at', '>=', $dashboardDate)
-            ->where('tickets.created_at', '<', $nextDay)
-            ->whereNotIn('ticket_status', ['Cancelled', 'Resolved', 'Soft Delete'])
-            ->count();
-
-        $priorityCounts = Ticket::query()
-            ->join('priority_levels', 'tickets.priority_level_id', '=', 'priority_levels.priority_level_id')
-            ->where('tickets.created_at', '>=', $dashboardDate)
-            ->where('tickets.created_at', '<', $nextDay)
-            ->whereNotIn('tickets.ticket_status', ['Cancelled', 'Soft Delete'])
-            ->select('priority_levels.priority_name', DB::raw('count(*) as total'))
-            ->groupBy('priority_levels.priority_name')
-            ->pluck('total', 'priority_name');
-
         $criticalCount = (int) ($priorityCounts['Critical'] ?? 0);
         $highCount = (int) ($priorityCounts['High'] ?? 0);
         $mediumCount = (int) ($priorityCounts['Medium'] ?? 0);
@@ -241,6 +233,24 @@ class DashboardController extends Controller
             'tickets' => $tickets,
             'last_check' => now()->toDateTimeString(),
         ]);
+    }
+
+    private function ticketCounts(Builder $tickets): array
+    {
+        $statuses = (clone $tickets)
+            ->select('ticket_status')
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw("SUM(CASE WHEN assigned_to IS NULL AND ticket_status NOT IN ('Cancelled', 'Resolved') THEN 1 ELSE 0 END) as unassigned")
+            ->groupBy('ticket_status')
+            ->get();
+
+        $priorities = (clone $tickets)
+            ->join('priority_levels', 'tickets.priority_level_id', '=', 'priority_levels.priority_level_id')
+            ->select('priority_levels.priority_name', DB::raw('count(*) as total'))
+            ->groupBy('priority_levels.priority_name')
+            ->pluck('total', 'priority_name');
+
+        return [$statuses->pluck('total', 'ticket_status'), $priorities, (int) $statuses->sum('unassigned')];
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Models\Requester;
 use App\Models\Ticket;
 use App\Traits\SendsNotifications;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -20,38 +21,28 @@ class SubmitRequestController extends Controller
 {
     use SendsNotifications;
 
+    public const FORM_OPTIONS_CACHE = 'public-ticket-form.options';
+
     /**
      * Show the submit request form.
      */
     public function showSubmitRequestForm()
     {
-        $barangays = Barangay::where('key_status', 'Active')
-            ->orderBy('barangay_name')
-            ->get();
+        $options = Cache::remember(self::FORM_OPTIONS_CACHE, 60, fn () => [
+            'barangays' => Barangay::where('key_status', 'Active')->orderBy('barangay_name')
+                ->get(['barangay_id', 'barangay_name']),
+            'offices' => Office::where('status', 'Active')->orderBy('office_name')
+                ->get(['office_id', 'office_name']),
+            'divisions' => Division::where('status', 'Active')->where('key_status', 'Active')
+                ->whereHas('office', fn ($query) => $query->where('status', 'Active'))
+                ->orderBy('division_name')->get(['division_id', 'division_name', 'office_id']),
+            'categories' => Category::where('status', 'Active')->orderBy('category_name')
+                ->get(['category_id', 'category_name']),
+            'issues' => Issue::where('status', 'Active')->orderBy('description')
+                ->get(['issue_id', 'description', 'category_id']),
+        ]);
 
-        $offices = Office::where('status', 'Active')->orderBy('office_name')
-            ->get();
-
-        $divisions = Division::where('status', 'Active')->where('key_status', 'Active')
-            ->whereHas('office', fn ($query) => $query->where('status', 'Active'))
-            ->orderBy('division_name')
-            ->get(['division_id', 'division_name', 'office_id']);
-
-        $categories = Category::where('status', 'Active')
-            ->orderBy('category_name')
-            ->get();
-
-        $issues = Issue::where('status', 'Active')
-            ->orderBy('description')
-            ->get(['issue_id', 'description', 'category_id']);
-
-        return view('submit_request', compact(
-            'barangays',
-            'offices',
-            'divisions',
-            'categories',
-            'issues'
-        ));
+        return view('submit_request', $options);
     }
 
     /**

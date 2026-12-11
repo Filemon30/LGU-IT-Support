@@ -11,14 +11,15 @@
     >
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="broadcast-auth-url" content="{{ route('session.broadcasting.auth') }}">
     <meta name="reverb-key" content="{{ config('broadcasting.connections.reverb.key') }}">
     <meta name="reverb-host" content="{{ config('broadcasting.connections.reverb.options.host') }}">
     <meta name="reverb-port" content="{{ config('broadcasting.connections.reverb.options.port') }}">
 
     <link
         rel="icon"
-        type="image/png"
-        href="{{ asset('assets/images/biringan.png') }}"
+        type="image/webp"
+        href="{{ asset('assets/images/biringan-mark.webp') }}"
     >
 
     <title>
@@ -457,8 +458,9 @@
                     $notificationQuery = \App\Models\Notification::where('user_id', session('user_id'));
 
                     $notificationStats = (clone $notificationQuery)
-                        ->selectRaw("COALESCE(SUM(CASE WHEN notification_status = 'Unread' THEN 1 ELSE 0 END), 0) as unread")
-                        ->selectRaw("COALESCE(SUM(CASE WHEN notification_status = 'Unread' AND created_at >= ? THEN 1 ELSE 0 END), 0) as recent", [now()->subHours(24)])
+                        ->where('notification_status', 'Unread')
+                        ->selectRaw('COUNT(*) as unread')
+                        ->selectRaw('COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) as recent', [now()->subHours(24)])
                         ->first();
 
                     $unreadCount = (int) ($notificationStats->unread ?? 0);
@@ -466,6 +468,7 @@
 
                     $notifications = (clone $notificationQuery)
                         ->orderBy('created_at', 'desc')
+                        ->orderByDesc('notification_id')
                         ->limit(50)
                         ->get();
 
@@ -891,14 +894,14 @@
         function bindEcho() {
             if (typeof window.Echo === 'undefined') return false;
 
-            window.Echo.channel('notifications.' + currentUserId)
+            window.Echo.private('notifications.' + currentUserId)
                 .listen('.notification-created', function (event) {
                     handleNotification(event);
                     window.dispatchEvent(new Event('ticket-data-changed'));
                 });
 
             @if ($isAdmin)
-            window.Echo.channel('admin.notifications')
+            window.Echo.private('admin.notifications')
                 .listen('.notification-created', handleNotification);
             @endif
 
@@ -911,57 +914,58 @@
             return div.innerHTML;
         }
 
-        if (!bindEcho()) {
-            var tries = 0;
-            var timer = setInterval(function() {
-                tries++;
-                if (bindEcho() || tries > 50) clearInterval(timer);
-            }, 200);
-        }
+        if (!bindEcho()) window.addEventListener('app:echo-ready', bindEcho, { once: true });
     })();
 
     // Refresh only the currently visible, server-authorized ticket data.
     (function () {
         var timer;
         var requested = 0;
+        var inflight;
         function refreshTicketData() {
             clearTimeout(timer);
             var sequence = ++requested;
             timer = setTimeout(function () {
                 var staffDashboard = document.getElementById('staff-dashboard-content');
-                var staffTickets = document.getElementById('staff-ticket-cards');
+                if (document.getElementById('staff-ticket-list')) {
+                    window.dispatchEvent(new Event('ticket-list-changed'));
+                    return;
+                }
                 var adminStats = @json($isAdmin) && document.getElementById('stat-total');
-                if (!staffDashboard && !staffTickets && !adminStats) return;
-                fetch(window.location.href, { cache: 'no-store', headers: { 'Accept': 'text/html' } })
-                    .then(function (response) { if (!response.ok) throw new Error('Ticket refresh failed'); return response.text(); })
-                    .then(function (html) {
+                if (!staffDashboard && !adminStats) return;
+                if (inflight) inflight.abort();
+                inflight = new AbortController();
+                var headers = adminStats ? { 'X-Ticket-Fragment': 'dashboard' } : { 'X-Requested-With': 'XMLHttpRequest' };
+
+                fetch(window.location.href, { cache: 'no-store', headers: headers, signal: inflight.signal })
+                    .then(function (response) {
+                        if (!response.ok) throw new Error('Ticket refresh failed');
+                        return adminStats ? response.json() : response.text();
+                    })
+                    .then(function (data) {
                         if (sequence !== requested) return;
-                        var page = new DOMParser().parseFromString(html, 'text/html');
-                        ['staff-dashboard-content', 'staff-ticket-cards'].forEach(function (id) {
-                            var current = document.getElementById(id);
-                            var next = page.getElementById(id);
-                            if (current && next) current.innerHTML = next.innerHTML;
-                        });
-                        if (staffTickets) {
-                            var search = document.getElementById('search');
-                            if (search) search.dispatchEvent(new Event('input'));
-                        }
                         if (adminStats) {
                             var currentRequests = document.getElementById('reassignment-request-table');
-                            var nextRequests = page.getElementById('reassignment-request-table');
-                            if (currentRequests && nextRequests) currentRequests.innerHTML = nextRequests.innerHTML;
-                            ['stat-total', 'stat-pending', 'stat-confirmed', 'stat-in-progress', 'stat-cancelled', 'stat-unassigned'].forEach(function (id) {
-                                var current = document.getElementById(id), next = page.getElementById(id);
-                                if (current && next) current.textContent = next.textContent;
+                            if (currentRequests) currentRequests.innerHTML = data.reassignments;
+                            Object.entries(data.counters).forEach(function (entry) {
+                                var counter = document.getElementById('stat-' + entry[0]);
+                                if (counter) counter.textContent = entry[1];
                             });
+                            return;
                         }
-                    }).catch(function (error) { console.error(error); });
+
+                        var page = new DOMParser().parseFromString(data, 'text/html');
+                        var next = page.getElementById('staff-dashboard-content');
+                        if (next) staffDashboard.innerHTML = next.innerHTML;
+                    }).catch(function (error) {
+                        if (error.name !== 'AbortError') console.error(error);
+                    });
             }, 150);
         }
         window.addEventListener('ticket-data-changed', refreshTicketData);
         function bindTicketUpdates() {
             if (!window.Echo) return false;
-            window.Echo.channel('tickets')
+            window.Echo.private('tickets')
                 .listen('.new-ticket', refreshTicketData)
                 .listen('.ticket-assigned', refreshTicketData)
                 .listen('.ticket-status-updated', refreshTicketData)
@@ -969,10 +973,7 @@
                 .listen('.ticket-soft-deleted', refreshTicketData);
             return true;
         }
-        if (!bindTicketUpdates()) {
-            var attempts = 0;
-            var interval = setInterval(function () { if (bindTicketUpdates() || ++attempts > 50) clearInterval(interval); }, 200);
-        }
+        if (!bindTicketUpdates()) window.addEventListener('app:echo-ready', bindTicketUpdates, { once: true });
     })();
 
     // Echo New Ticket Listener
@@ -1008,7 +1009,7 @@
         function bindEcho() {
             if (typeof window.Echo === 'undefined') return false;
 
-            window.Echo.channel('tickets')
+            window.Echo.private('tickets')
                 .listen('.new-ticket', function(e) {
                     if (!ticketAlerts) return;
                     if (e.submitted_by && e.submitted_by == currentUserId) return;
@@ -1025,13 +1026,7 @@
             return true;
         }
 
-        if (!bindEcho()) {
-            var tries = 0;
-            var timer = setInterval(function() {
-                tries++;
-                if (bindEcho() || tries > 50) clearInterval(timer);
-            }, 200);
-        }
+        if (!bindEcho()) window.addEventListener('app:echo-ready', bindEcho, { once: true });
     })();
 </script>
 

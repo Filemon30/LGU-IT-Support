@@ -11,4 +11,7 @@ window.Echo = new Echo({
     wssPort: import.meta.env.VITE_REVERB_PORT ?? 443,
     forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',
     enabledTransports: ['ws', 'wss'],
+    authEndpoint: document.querySelector('meta[name="broadcast-auth-url"]')?.content ?? '/session/broadcasting/auth',
 });
+
+window.dispatchEvent(new Event('app:echo-ready'));

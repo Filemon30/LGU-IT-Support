@@ -12,6 +12,7 @@ use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Traits\LogsTransactions;
 use App\Traits\SendsNotifications;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,12 +21,11 @@ class TicketController extends Controller
 {
     use LogsTransactions, SendsNotifications;
 
-    public function index()
+    private const PAGE_SIZE = 50;
+
+    public function index(Request $request)
     {
-        $tickets = Ticket::with(['requester.barangay', 'requester.division.office', 'issue.category', 'priority', 'assignee.information'])
-            ->where('ticket_status', '!=', 'Soft Delete')
-            ->orderBy('created_at', 'asc')
-            ->get();
+        $tickets = $this->ticketList($request)->paginate(self::PAGE_SIZE)->withQueryString();
 
         $staff = User::with(['information'])
             ->where('status', 'Active')
@@ -150,13 +150,16 @@ class TicketController extends Controller
     {
         $request->validate([
             'ticket_ids' => 'required|array|min:1',
-            'ticket_ids.*' => 'integer|exists:tickets,ticket_id',
+            'ticket_ids.*' => 'integer',
         ]);
 
         $ticketIds = array_unique($request->ticket_ids);
 
         $tickets = DB::transaction(function () use ($ticketIds) {
             $tickets = Ticket::with('issue.category')->whereIn('ticket_id', $ticketIds)->lockForUpdate()->get();
+            if ($tickets->count() !== count($ticketIds)) {
+                throw ValidationException::withMessages(['ticket_ids' => 'One or more selected tickets no longer exist.']);
+            }
             if ($tickets->contains(fn ($ticket) => ! in_array($ticket->ticket_status, ['Resolved', 'Cancelled'], true))) {
                 throw ValidationException::withMessages(['ticket_ids' => 'Only resolved or cancelled tickets can be deleted.']);
             }
@@ -169,6 +172,7 @@ class TicketController extends Controller
                     ['ticket_status' => $ticket->ticket_status], ['ticket_status' => 'Soft Delete']);
             }
             Ticket::whereIn('ticket_id', $ticketIds)->update(['ticket_status' => 'Soft Delete']);
+            Ticket::invalidateStatistics();
 
             return $tickets;
         });
@@ -188,11 +192,20 @@ class TicketController extends Controller
         ]);
     }
 
-    public function filter(Request $request)
+    private function ticketList(Request $request): Builder
     {
-        $query = Ticket::with(['requester.barangay', 'requester.division', 'issue.category', 'priority', 'assignee.information'])
+        $request->validate([
+            'search' => 'nullable|string|max:200',
+            'priority' => 'nullable|string|max:100',
+            'status' => 'nullable|string|max:100',
+            'assigned' => 'nullable|in:Assigned,Unassigned',
+            'page' => 'sometimes|integer|min:1',
+        ]);
+
+        $query = Ticket::with(['requester.barangay', 'requester.division.office', 'issue.category', 'priority', 'assignee.information'])
             ->where('ticket_status', '!=', 'Soft Delete')
-            ->orderBy('created_at', 'asc');
+            ->orderBy('created_at')
+            ->orderBy('ticket_id');
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -226,7 +239,17 @@ class TicketController extends Controller
             }
         }
 
-        $tickets = $query->get();
+        return $query;
+    }
+
+    public function filter(Request $request)
+    {
+        $query = $this->ticketList($request);
+        if ($request->boolean('selection')) {
+            return response()->json(['success' => true, 'selection' => $query->pluck('ticket_status', 'ticket_id')]);
+        }
+
+        $tickets = $query->paginate(self::PAGE_SIZE)->withPath(route('admin.tickets.index'));
 
         $html = '';
 
@@ -324,7 +347,7 @@ class TicketController extends Controller
 
             $html .= '<td class="whitespace-nowrap px-4 py-3 text-gray-900">'.e($date).'</td>';
             $html .= '<td class="px-4 py-3"><div class="flex items-center gap-1.5">';
-            $html .= '<input type="checkbox" class="ticket-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" data-ticket-id="'.$ticket->ticket_id.'" data-ticket-status="'.e($ticket->ticket_status).'" onchange="updateSelectedCount()" style="display: none;" />';
+            $html .= '<input type="checkbox" class="ticket-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" data-ticket-id="'.$ticket->ticket_id.'" data-ticket-status="'.e($ticket->ticket_status).'" onchange="selectTicket(this)" style="display: none;" />';
             $html .= '<button type="button" class="ticket-action-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Update Ticket" data-modal-open="update-ticket-modal" data-ticket-id="'.$ticket->ticket_id.'" data-ticket-ref="'.e($ticket->ticket_ref_num).'" data-requester="'.e($requesterName).'" data-requesters-name="'.e($ticket->requesters_name ?: '-').'" data-priority="'.e($ticket->priority->priority_name ?? '-').'" data-status="'.e($ticket->ticket_status).'" data-description="'.e($ticket->description ?? '-').'" data-issue="'.e($ticket->issue->description ?? '-').'" data-category="'.e($ticket->issue->category->category_name ?? '-').'" data-assigned="'.e($assignedName).'" data-assigned-id="'.($ticket->assigned_to ?? '').'" data-date="'.e($date).'"><i class="ti ti-refresh text-xs text-white"></i></button>';
             $html .= '<button type="button" class="ticket-action-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-500 hover:bg-red-600 hover:shadow-sm active:scale-95 transition-all duration-200 ease-in-out" title="Delete Ticket" onclick="deleteSingleTicket('.$ticket->ticket_id.', \''.e($ticket->ticket_status).'\')"><i class="ti ti-trash text-xs text-white"></i></button>';
             $html .= '</div></td>';
@@ -335,6 +358,12 @@ class TicketController extends Controller
             $html = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-500">No tickets found.</td></tr>';
         }
 
-        return response()->json(['success' => true, 'html' => $html]);
+        return response()->json([
+            'success' => true,
+            'html' => $html,
+            'pagination' => $tickets->links()->render(),
+            'page' => $tickets->currentPage(),
+            'lastPage' => $tickets->lastPage(),
+        ]);
     }
 }

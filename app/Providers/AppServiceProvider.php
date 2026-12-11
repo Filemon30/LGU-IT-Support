@@ -2,12 +2,23 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\SubmitRequestController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\EnsureUserIsLoggedIn;
 use App\Http\Middleware\EnsureUserIsNotAdmin;
+use App\Models\Barangay;
+use App\Models\Category;
+use App\Models\Division;
+use App\Models\Issue;
+use App\Models\Office;
+use App\Models\PriorityLevel;
 use App\Models\SystemSetting;
+use App\Models\Ticket;
+use App\Models\UserInformation;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
@@ -45,6 +56,17 @@ class AppServiceProvider extends ServiceProvider
             EnsureUserIsAdmin::class,
             EnsureUserIsNotAdmin::class,
         ]);
+
+        foreach ([Category::class, Issue::class, PriorityLevel::class, UserInformation::class] as $model) {
+            $model::updated(fn () => Ticket::invalidateStatistics());
+            $model::deleted(fn () => Ticket::invalidateStatistics());
+        }
+
+        $clearFormOptions = fn () => DB::afterCommit(fn () => Cache::forget(SubmitRequestController::FORM_OPTIONS_CACHE));
+        foreach ([Barangay::class, Office::class, Division::class, Category::class, Issue::class] as $model) {
+            $model::saved($clearFormOptions);
+            $model::deleted($clearFormOptions);
+        }
 
         // TLS-terminating hosts can forward HTTPS requests to Apache over HTTP.
         if ($this->app->environment('production') && str_starts_with((string) config('app.url'), 'https://')) {

@@ -20,6 +20,7 @@
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <x-input_white
                             name="search"
+                            :value="request('search')"
                             type="text"
                             placeholder="Search by name or id"
                             icon="ti ti-search"
@@ -50,18 +51,21 @@
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-wrap">
                     <x-dropdown
                         name="assigned_filter"
+                        :selected="request('assigned')"
                         placeholder="All Assigned"
                         size="sm"
                         :options="['Assigned' => 'Assigned', 'Unassigned' => 'Unassigned']"
                     />
                     <x-dropdown
                         name="status_filter"
+                        :selected="request('status')"
                         placeholder="All Status"
                         size="sm"
                         :options="['Pending' => 'Pending', 'Confirmed' => 'Confirmed', 'On Progress' => 'On Progress', 'On Hold' => 'On Hold', 'Request Reassignment' => 'Request Reassignment', 'Resolved' => 'Resolved', 'Cancelled' => 'Cancelled']"
                     />
                     <x-dropdown
                         name="priority_filter"
+                        :selected="request('priority')"
                         placeholder="All Priorities"
                         size="sm"
                         :options="['Critical' => 'Critical', 'High' => 'High', 'Medium' => 'Medium', 'Low' => 'Low']"
@@ -215,7 +219,7 @@
                                         class="ticket-checkbox h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                                         data-ticket-id="{{ $ticket->ticket_id }}"
                                         data-ticket-status="{{ $ticket->ticket_status }}"
-                                        onchange="updateSelectedCount()"
+                                        onchange="selectTicket(this)"
                                         style="display: none;"
                                     />
                                     <x-action_btn
@@ -255,6 +259,7 @@
                 </x-slot:body>
 
             </x-table>
+                <div id="ticket-pagination" class="mt-4">{{ $tickets->links() }}</div>
             </div>
 
         </x-card>
@@ -603,7 +608,7 @@
             function bindEcho() {
                 if (!window.Echo) return false;
 
-                window.Echo.channel('tickets')
+                window.Echo.private('tickets')
                     .listen('.new-ticket', refreshTicketTable)
                     .listen('.ticket-assigned', refreshTicketTable)
                     .listen('.ticket-status-updated', refreshTicketTable)
@@ -613,13 +618,7 @@
                 return true;
             }
 
-            if (!bindEcho()) {
-                var tries = 0;
-                var timer = setInterval(function () {
-                    tries++;
-                    if (bindEcho() || tries > 50) clearInterval(timer);
-                }, 200);
-            }
+            if (!bindEcho()) window.addEventListener('app:echo-ready', bindEcho, { once: true });
         })();
 
         function deleteSingleTicket(ticketId, status) {
@@ -633,36 +632,19 @@
         }
 
         function confirmDeleteSelected() {
-            var ticketIds = window.pendingDeleteIds || [];
-            if (ticketIds.length === 0) {
-                document.querySelectorAll('.ticket-checkbox:checked').forEach(function(cb) {
-                    ticketIds.push(parseInt(cb.dataset.ticketId));
-                });
-            }
+            var ticketIds = window.pendingDeleteIds || Array.from(selectedTickets.keys());
             window.pendingDeleteIds = null;
             if (ticketIds.length === 0) return;
 
-            var deletableIds = [];
-            var hasNonDeletable = false;
-            document.querySelectorAll('.ticket-checkbox').forEach(function(cb) {
-                var id = parseInt(cb.dataset.ticketId);
-                if (ticketIds.indexOf(id) !== -1) {
-                    var status = cb.dataset.ticketStatus;
-                    if (status === 'Pending' || status === 'Confirmed' || status === 'On Progress') {
-                        hasNonDeletable = true;
-                    } else {
-                        deletableIds.push(id);
-                    }
-                }
-            });
-
-            if (hasNonDeletable) {
+            if (ticketIds.some(function (id) {
+                var row = document.querySelector('.ticket-checkbox[data-ticket-id="' + id + '"]');
+                var status = row ? row.dataset.ticketStatus : selectedTickets.get(id);
+                return status === 'Pending' || status === 'Confirmed' || status === 'On Progress';
+            })) {
                 closeModal('delete-confirm-modal');
                 openModal('cannot-delete-modal');
                 return;
             }
-            if (deletableIds.length === 0) return;
-
             closeModal('delete-confirm-modal');
             openModal('delete-loading');
 
@@ -673,7 +655,7 @@
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                     'Accept': 'application/json'
                 },
-                body: JSON.stringify({ ticket_ids: deletableIds })
+                body: JSON.stringify({ ticket_ids: ticketIds })
             })
             .then(function(r) { return r.json().then(function(body) { return { ok: r.ok, body: body }; }); })
             .then(function(result) {
@@ -695,6 +677,11 @@
         }
 
         var selectMode = false;
+        var selectedTickets = new Map();
+        var selectedAll = false;
+        var ticketPage = @json($tickets->currentPage());
+        var ticketFilterRequest;
+        var ticketFilters;
 
         function toggleSelectMode() {
             selectMode = !selectMode;
@@ -719,6 +706,8 @@
                 checkboxes.forEach(function(cb) { cb.style.display = ''; });
                 actionBtns.forEach(function(btn) { btn.style.display = 'none'; });
             } else {
+                selectedTickets.clear();
+                selectedAll = false;
                 toggleSpan.textContent = 'Select Ticket';
                 toggle.classList.remove('border-red-200', 'text-red-600', 'bg-red-50');
                 toggle.classList.add('border-blue-200', 'text-blue-600', 'bg-blue-50');
@@ -734,24 +723,55 @@
             updateSelectedCount();
         }
 
-        function toggleSelectAll() {
+        async function toggleSelectAll() {
             var selectAllCheckbox = document.getElementById('selectAllCheckbox');
-            var checkboxes = document.querySelectorAll('.ticket-checkbox');
-            checkboxes.forEach(function(cb) {
-                if (cb.style.display !== 'none') {
-                    cb.checked = selectAllCheckbox.checked;
+            if (!selectAllCheckbox.checked) {
+                selectedTickets.clear();
+                selectedAll = false;
+                applySelectedTickets();
+                return;
+            }
+
+            var filters = ticketFilters;
+            selectAllCheckbox.disabled = true;
+            try {
+                var result = await requestTickets(Object.assign({}, filters, {selection: true}));
+                if (selectMode && filters === ticketFilters && result.success) {
+                    selectedTickets = new Map(Object.entries(result.selection).map(function (entry) {
+                        return [Number(entry[0]), entry[1]];
+                    }));
+                    selectedAll = selectedTickets.size > 0;
                 }
+            } catch (error) {
+                console.error('Unable to select tickets:', error);
+            } finally {
+                selectAllCheckbox.disabled = false;
+                applySelectedTickets();
+            }
+        }
+
+        function selectTicket(checkbox) {
+            var id = Number(checkbox.dataset.ticketId);
+            if (checkbox.checked) selectedTickets.set(id, checkbox.dataset.ticketStatus);
+            else selectedTickets.delete(id);
+            selectedAll = false;
+            updateSelectedCount();
+        }
+
+        function applySelectedTickets() {
+            document.querySelectorAll('.ticket-checkbox').forEach(function (checkbox) {
+                checkbox.checked = selectedTickets.has(Number(checkbox.dataset.ticketId));
             });
             updateSelectedCount();
         }
 
         function updateSelectedCount() {
-            var selected = document.querySelectorAll('.ticket-checkbox:checked').length;
-            var totalVisible = document.querySelectorAll('.ticket-checkbox').length;
+            var selected = selectedTickets.size;
             var deleteBtn = document.getElementById('deleteSelectedBtn');
             var deleteBtnSpan = deleteBtn.querySelector('span');
             var selectAllCheckbox = document.getElementById('selectAllCheckbox');
-            selectAllCheckbox.checked = selected > 0 && selected === totalVisible;
+            selectAllCheckbox.checked = selectedAll;
+            selectAllCheckbox.indeterminate = selected > 0 && !selectedAll;
             if (selectMode && selected > 0) {
                 deleteBtnSpan.textContent = 'Delete Selected Tickets (' + selected + ')';
             } else if (selectMode) {
@@ -760,12 +780,8 @@
         }
 
         document.getElementById('deleteSelectedBtn').addEventListener('click', function() {
-            var selected = document.querySelectorAll('.ticket-checkbox:checked');
-            if (selected.length === 0) return;
-            window.pendingDeleteIds = [];
-            selected.forEach(function(cb) {
-                window.pendingDeleteIds.push(parseInt(cb.dataset.ticketId));
-            });
+            if (selectedTickets.size === 0) return;
+            window.pendingDeleteIds = Array.from(selectedTickets.keys());
             document.getElementById('delete-confirm-modal').classList.remove('hidden');
             document.getElementById('delete-confirm-modal').classList.add('flex');
         });
@@ -776,10 +792,10 @@
         // active search/filter choices and empty states stay correct.
         function refreshTicketTable() {
             clearTimeout(ticketTableRefreshTimer);
-            ticketTableRefreshTimer = setTimeout(filterTickets, 150);
+            ticketTableRefreshTimer = setTimeout(function () { filterTickets(ticketPage); }, 150);
         }
 
-        function filterTickets() {
+        function readTicketFilters() {
             var searchInput = document.querySelector('[name="search"]');
             var assignedInput = document.querySelector('[name="assigned_filter"]');
             var statusInput = document.querySelector('[name="status_filter"]');
@@ -791,37 +807,82 @@
             if (statusInput && statusInput.value) params.status = statusInput.value;
             if (priorityInput && priorityInput.value) params.priority = priorityInput.value;
 
-            updateResetBtn();
+            return params;
+        }
 
-            var csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-
-            fetch('/admin/tickets/filter', {
+        function requestTickets(params, signal) {
+            return fetch(@json(route('admin.tickets.filter')), {
                 method: 'POST',
+                signal: signal,
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                     'Accept': 'application/json'
                 },
                 body: JSON.stringify(params)
-            })
-            .then(function(response) { return response.json(); })
+            }).then(function (response) {
+                if (!response.ok) throw new Error('Ticket request failed.');
+                return response.json();
+            });
+        }
+
+        function filterTickets(page = 1) {
+            clearTimeout(ticketTableRefreshTimer);
+            var params = readTicketFilters();
+            if (JSON.stringify(params) !== JSON.stringify(ticketFilters)) {
+                selectedTickets.clear();
+                selectedAll = false;
+                ticketFilters = params;
+                updateSelectedCount();
+                page = 1;
+            }
+
+            updateResetBtn();
+            if (ticketFilterRequest) ticketFilterRequest.abort();
+            var request = new AbortController();
+            ticketFilterRequest = request;
+            var tbody = document.querySelector('table tbody');
+            var navigation = document.getElementById('ticket-pagination');
+            tbody.setAttribute('aria-busy', 'true');
+            requestTickets(Object.assign({}, params, {page: page}), request.signal)
             .then(function(data) {
-                if (data.success) {
-                    var tbody = document.querySelector('table tbody');
+                if (ticketFilterRequest === request && data.success) {
+                    if (page > data.lastPage) {
+                        filterTickets(data.lastPage);
+                        return;
+                    }
                     tbody.innerHTML = data.html;
+                    navigation.innerHTML = data.pagination;
+                    ticketPage = data.page;
+                    var url = new URL(window.location.href);
+                    ['search', 'assigned', 'status', 'priority', 'page'].forEach(function (key) {
+                        url.searchParams.delete(key);
+                    });
+                    Object.entries(params).forEach(function (entry) { url.searchParams.set(entry[0], entry[1]); });
+                    if (ticketPage > 1) url.searchParams.set('page', ticketPage);
+                    window.history.replaceState({}, '', url);
 
                     if (selectMode) {
                         document.querySelectorAll('.ticket-checkbox').forEach(function(cb) { cb.style.display = ''; });
                         document.querySelectorAll('.ticket-action-btn').forEach(function(btn) { btn.style.display = 'none'; });
                     }
 
-                    updateSelectedCount();
+                    applySelectedTickets();
                 }
             })
             .catch(function(error) {
-                console.error('Error:', error);
+                if (error.name !== 'AbortError') console.error(error);
+            }).finally(function () {
+                if (ticketFilterRequest === request) tbody.removeAttribute('aria-busy');
             });
         }
+
+        document.getElementById('ticket-pagination').addEventListener('click', function (event) {
+            var link = event.target.closest('a');
+            if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            filterTickets(Number(new URL(link.href).searchParams.get('page')) || 1);
+        });
 
         function updateResetBtn() {
             var searchInput = document.querySelector('[name="search"]');
@@ -1021,20 +1082,8 @@
             });
         }
 
-        (function() {
-            var params = new URLSearchParams(window.location.search);
-            var searchVal = params.get('search');
-            if (searchVal) {
-                var searchInput = document.querySelector('[name="search"]');
-                if (searchInput) {
-                    searchInput.value = searchVal;
-                    filterTickets();
-                    params.delete('search');
-                    var newUrl = params.toString() ? '?' + params.toString() : window.location.pathname;
-                    window.history.replaceState({}, '', newUrl);
-                }
-            }
-        })();
+        ticketFilters = readTicketFilters();
+        updateResetBtn();
     </script>
 
 @endsection

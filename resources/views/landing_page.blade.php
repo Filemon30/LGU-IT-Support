@@ -3,22 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="{{ asset('assets/css/landing.css') }}">
-    <link rel="icon" type="image/png" href="{{ asset('assets/images/biringan.png') }}">
+    <link rel="icon" type="image/webp" href="{{ asset('assets/images/biringan-mark.webp') }}">
     <title>City of Biringan - EnchantaTech</title>
 
     @vite([
-        'resources/css/app.css', 
-        'resources/js/app.js'
+        'public/assets/css/landing.css',
+        'resources/css/app.css',
     ])
 
-    <script src="{{ asset('assets/js/landing.js') }}"></script>
+    <script src="{{ asset('assets/js/landing.js') }}" defer></script>
 </head>
 <body>
     <x-header
         title="ENCHANTATECH"
         subtitle="City of Biringan"
-        logo="{{ asset('assets/images/biringan.png') }}"
+        logo="{{ asset('assets/images/biringan-mark.webp') }}"
         background="#ffffff"
         textColor="#111827"
         :showHamburger="true"
@@ -78,7 +77,7 @@
             </div>
 
             <div class="hero-image">
-                <img src="{{ asset('assets/images/biringan.png') }}" alt="City of Biringan">
+                <img src="{{ asset('assets/images/biringan.webp') }}" alt="City of Biringan">
             </div>
         </section>
 
@@ -239,7 +238,7 @@
         <div class="footer-grid">
             <div class="footer-col">
                 <div class="footer-brand">
-                    <img src="{{ asset('assets/images/biringan.png') }}" alt="City of Biringan" class="footer-logo">
+                    <img src="{{ asset('assets/images/biringan-mark.webp') }}" alt="City of Biringan" class="footer-logo" loading="lazy" decoding="async">
                     <div>
                         <span class="footer-title">ENCHANTATECH</span>
                         <span class="footer-subtitle">City of Biringan</span>

@@ -146,6 +146,7 @@ class User extends Model
                     $accountId = $user->user_acc_id;
                     $informationId = $user->user_info_id;
                     $user->delete();
+                    Ticket::invalidateStatistics();
                     UserAccount::whereKey($accountId)->delete();
                     UserInformation::whereKey($informationId)->delete();
 

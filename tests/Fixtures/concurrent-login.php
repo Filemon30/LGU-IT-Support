@@ -35,7 +35,7 @@ $connection->beforeExecuting(function (string $sql) use ($database, $worker) {
 });
 
 $request = Request::create('http://localhost/login', 'POST', [
-    'email' => 'concurrent@biringancity.gov.ph',
+    'email' => $argv[2],
     'password' => 'password',
 ]);
 $response = $kernel->handle($request);

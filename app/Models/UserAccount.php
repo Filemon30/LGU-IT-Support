@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +12,8 @@ use Illuminate\Http\Request;
 class UserAccount extends Model
 {
     use HasFactory;
+
+    private const SIGN_IN_CONFIRMATION_SECONDS = 60;
 
     protected $table = 'user_accounts';
 
@@ -50,6 +53,20 @@ class UserAccount extends Model
     public static function sessionCutoff(int $timestamp): int
     {
         return $timestamp - (60 * config('session.lifetime'));
+    }
+
+    public function scopeWithActiveSession(Builder $query, CarbonInterface $now): Builder
+    {
+        $cutoff = self::sessionCutoff($now->timestamp);
+        $confirmationCutoff = $now->copy()->subSeconds(min(self::SIGN_IN_CONFIRMATION_SECONDS, config('session.lifetime') * 60));
+
+        return $query->whereNotNull('active_session_hash')
+            ->where(fn (Builder $session) => $session
+                ->where(fn (Builder $active) => $active->whereNotNull('active_session_last_activity')
+                    ->where('active_session_last_activity', '>', $cutoff))
+                ->orWhere(fn (Builder $pending) => $pending->whereNull('active_session_last_activity')
+                    ->whereNotNull('last_login_at')
+                    ->where('last_login_at', '>', $confirmationCutoff)));
     }
 
     public function scopeForCurrentSession(Builder $query, Request $request): Builder

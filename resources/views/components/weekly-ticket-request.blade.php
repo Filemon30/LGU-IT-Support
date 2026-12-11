@@ -22,6 +22,9 @@ new class extends Component
      */
     public function with(): array
     {
+        $this->week = max(1, min(4, $this->week));
+        $day = Carbon::now('Asia/Manila')->toDateString();
+
         return [
             'weeks' => [
                 1 => 'Week 1',
@@ -32,7 +35,7 @@ new class extends Component
 
             'currentWeek' => $this->getCurrentWeek(),
 
-            'chart' => $this->chartData(),
+            'chart' => Ticket::rememberStatistics('weekly-chart.'.$this->week, fn () => $this->chartData(), $day),
         ];
     }
 
@@ -62,9 +65,6 @@ new class extends Component
      */
     private function chartData(): array
     {
-        // Keep selected week within available dropdown range.
-        $this->week = max(1, min(4, $this->week));
-
         $days = [
             'Mon',
             'Tue',
@@ -768,22 +768,13 @@ new class extends Component
 
                 $wire.$el.dataset.ticketChartEchoBound = '1';
 
-                window.Echo.channel('tickets')
-                    .listen('.new-ticket', refreshTicketChart)
-                    .listen('.ticket-assigned', refreshTicketChart)
-                    .listen('.ticket-status-updated', refreshTicketChart)
-                    .listen('.ticket-cancelled', refreshTicketChart)
-                    .listen('.ticket-soft-deleted', refreshTicketChart);
+                window.Echo.private('tickets')
+                    .listen('.new-ticket', refreshTicketChart);
 
                 return true;
             }
 
-            if (!bindTicketChartEcho()) {
-                var chartEchoTries = 0;
-                var chartEchoTimer = setInterval(function () {
-                    if (bindTicketChartEcho() || ++chartEchoTries > 50) clearInterval(chartEchoTimer);
-                }, 200);
-            }
+            if (!bindTicketChartEcho()) window.addEventListener('app:echo-ready', bindTicketChartEcho, { once: true });
 
         </script>
     @endscript

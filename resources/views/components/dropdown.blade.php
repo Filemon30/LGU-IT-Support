@@ -242,6 +242,7 @@
 
 </div>
 
+@once
 <script>
     if (!window.__xDropdownInit) {
         window.__xDropdownInit = true;
@@ -316,3 +317,4 @@
         });
     }
 </script>
+@endonce
